@@ -1,394 +1,574 @@
 import hydraData from "./data/hydra-functions.json" assert { type: "json" };
+import { createDocPreview } from "./docs/DocPreview.js";
 /**
- * Documentation Panel Component
- * A draggable panel with Hydra function reference
+ * Documentation Panel: hydra's functions as a tree on the left (categories
+ * that fold, a filter on top), the picked function on the right: what it
+ * does, its parameters, and examples to run in a small preview of their own,
+ * insert into the sketch or copy. F1 or Alt/⌥+H opens it on the function
+ * under the editor's cursor (see `open`).
  */
+import {
+  categoryOf,
+  entryFor,
+  examplesOf,
+  filterCategories,
+  firstAutoExample,
+  runsByItself,
+  signatureOf,
+  signatureText,
+  visibleFunctions,
+} from "./docs/docsData.js";
 import { trackPointerDrag } from "./utils/Draggable.js";
 import { loadPanelPosition, savePanelPosition } from "./utils/PanelStorage.js";
 
-// Extract categories and functions from the shared JSON resource
-const FUNCTION_CATEGORIES = hydraData.categories;
-const FUNCTION_DOCS = hydraData.functions;
+const STATE_KEY = "hydractrl-doc-state";
+const DEFAULT_SIZE = { width: 760, height: 620 };
+const MIN_SIZE = { width: 420, height: 260 };
 
-export function createDocPanel() {
-  // Load saved position or use defaults
-  const savedPosition = loadPanelPosition("doc-panel");
+const NEEDS = {
+  camera: "needs a camera",
+  screen: "shares a screen",
+  video: "needs a video",
+  image: "the app's logo",
+  stream: "needs a stream",
+  element: "draws its own canvas",
+};
 
-  // Create the panel container
-  const panel = document.createElement("div");
-  panel.id = "doc-panel";
-  panel.className = "doc-panel";
-  panel.style.position = "absolute";
-  panel.style.display = "none"; // Hidden by default
+const COPY_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 8h11v13H8zM5 16H4V3h11v1"/></svg>';
 
-  if (savedPosition) {
-    panel.style.left = savedPosition.left + "px";
-    panel.style.top = savedPosition.top + "px";
-    panel.style.width = savedPosition.width ? savedPosition.width + "px" : "500px";
-    panel.style.height = savedPosition.height ? savedPosition.height + "px" : "640px";
-  } else {
-    panel.style.left = "60px";
-    panel.style.top = "60px";
-    panel.style.width = "500px";
-    panel.style.height = "640px";
+function readState() {
+  try {
+    const state = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
+    return {
+      selected: typeof state.selected === "string" ? state.selected : null,
+      open: Array.isArray(state.open) ? state.open : ["sources"],
+      preview: state.preview !== false,
+    };
+  } catch (_error) {
+    return { selected: null, open: ["sources"], preview: true };
   }
+}
 
-  panel.style.backgroundColor =
-    "rgba(var(--color-bg-secondary-rgb), var(--panel-opacity)) !important";
-  panel.style.borderRadius = "var(--panel-radius)";
-  panel.style.boxShadow = "0 4px 15px var(--color-panel-shadow)";
-  panel.style.backdropFilter = "blur(var(--color-panel-blur))";
-  panel.style.zIndex = "999";
-  panel.style.overflow = "hidden";
-  panel.style.fontSize = "12px";
-  panel.style.color = "var(--color-text-primary)";
-  panel.style.flexDirection = "column";
+function writeState(state) {
+  try {
+    localStorage.setItem(
+      STATE_KEY,
+      JSON.stringify({ selected: state.selected, open: [...state.open], preview: state.preview }),
+    );
+  } catch (_error) {
+    // storage full or blocked: the panel works without it
+  }
+}
 
-  // Create the handle
-  const handle = document.createElement("div");
-  handle.className = "doc-handle";
-  handle.style.height = "24px";
-  handle.style.backgroundColor = "rgba(var(--color-bg-tertiary-rgb), var(--panel-opacity))";
-  handle.style.display = "flex";
-  handle.style.justifyContent = "space-between";
-  handle.style.alignItems = "center";
-  handle.style.padding = "0 3px 0 8px";
-  handle.style.cursor = "move";
-  handle.style.userSelect = "none";
-  handle.style.borderTopLeftRadius = "var(--panel-radius)";
-  handle.style.borderTopRightRadius = "var(--panel-radius)";
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
 
-  // Create the title container
-  const titleContainer = document.createElement("div");
-  titleContainer.style.display = "flex";
-  titleContainer.style.alignItems = "center";
-
-  // Create the title
-  const title = document.createElement("div");
-  title.textContent = "HYDRA FUNCTIONS";
-  title.style.fontWeight = "600";
-  title.style.fontSize = "11px";
-  title.style.letterSpacing = "0.08em";
-  title.style.color = "var(--color-text-secondary)";
-
-  // Create the close button
-  const closeButton = document.createElement("button");
-  closeButton.innerHTML = "×";
-  closeButton.style.background = "none";
-  closeButton.style.border = "none";
-  closeButton.style.fontSize = "16px";
-  closeButton.style.lineHeight = "1";
-  closeButton.style.color = "var(--color-text-primary)";
-  closeButton.style.cursor = "pointer";
-  closeButton.style.padding = "0 4px";
-  closeButton.title = "Close";
-  closeButton.addEventListener("click", () => {
-    panel.style.display = "none";
-  });
-
-  titleContainer.appendChild(title);
-  handle.appendChild(titleContainer);
-  handle.appendChild(closeButton);
-  panel.appendChild(handle);
-
-  // Create the content container (split into two columns)
-  const contentContainer = document.createElement("div");
-  contentContainer.style.display = "flex";
-  contentContainer.style.flexDirection = "column";
-  contentContainer.style.flex = "1";
-  contentContainer.style.overflow = "hidden";
-
-  // Create the left sidebar (categories and functions)
-  const leftSidebar = document.createElement("div");
-  leftSidebar.style.width = "100%";
-  leftSidebar.style.flex = "1";
-  leftSidebar.style.minHeight = "0"; // Scrolls when the panel is shorter than the list
-  leftSidebar.style.borderRight = "1px solid rgba(var(--color-bg-tertiary-rgb), 0.5)";
-  leftSidebar.style.overflow = "auto";
-  leftSidebar.style.padding = "6px";
-
-  // Create the right content area (function details)
-  const rightContent = document.createElement("div");
-  rightContent.style.flex = "none";
-  rightContent.style.padding = "8px";
-  rightContent.style.height = "13rem";
-  rightContent.style.maxHeight = "45%"; // Leaves the list room in a short panel
-  rightContent.style.overflow = "auto";
-  rightContent.style.width = "100%";
-  rightContent.style.backgroundColor = "rgba(var(--color-contrast-rgb, 255, 255, 255), 0.1)";
-
-  // Selected function indicator
-  let selectedFunction = null;
-
-  // Function to display simplified function details
-  const showFunctionDetails = (funcName) => {
-    const funcInfo = FUNCTION_DOCS[funcName];
-    if (!funcInfo) {
-      rightContent.innerHTML = `<div class="function-not-found">No documentation for '${funcName}'</div>`;
-      return;
-    }
-
-    // Find the category for this function
-    let category = null;
-    for (const cat in FUNCTION_CATEGORIES) {
-      if (FUNCTION_CATEGORIES[cat].functions.includes(funcName)) {
-        category = FUNCTION_CATEGORIES[cat];
-        break;
-      }
-    }
-
-    const categoryColor = category ? category.color : "#FFFFFF";
-
-    // Build the simplified content
-    let content = `
-      <div class="function-header" style="border-bottom: 1px solid ${categoryColor}4D; margin-bottom: 6px;">
-        <h2 style="color: ${categoryColor}; font-size: 14px; margin: 0 0 4px 0">${funcName}()</h2>
-      </div>
-      <div class="function-description" style="margin-bottom: 8px; font-size: 12px;">
-        ${funcInfo.description}
-      </div>
-    `;
-
-    // Add example section
-    if (funcInfo.example) {
-      const exampleButtonId = `copy-example-btn-${funcName.replace(/\s+/g, "-")}`;
-      content += `
-        <div class="function-example">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <div style="font-size: 11px; font-weight: 600;">Example</div>
-            <button id="${exampleButtonId}" title="Copy example" class="copy-example-button" style="background: none; border: none; cursor: pointer; color: var(--color-text-secondary); padding: 2px 4px; line-height: 1;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><!-- Icon from Myna UI Icons by Praveen Juge - https://github.com/praveenjuge/mynaui-icons/blob/main/LICENSE --><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20.829 12.861c.171-.413.171-.938.171-1.986s0-1.573-.171-1.986a2.25 2.25 0 0 0-1.218-1.218c-.413-.171-.938-.171-1.986-.171H11.1c-1.26 0-1.89 0-2.371.245a2.25 2.25 0 0 0-.984.984C7.5 9.209 7.5 9.839 7.5 11.1v6.525c0 1.048 0 1.573.171 1.986c.229.551.667.99 1.218 1.218c.413.171.938.171 1.986.171s1.573 0 1.986-.171m7.968-7.968a2.25 2.25 0 0 1-1.218 1.218c-.413.171-.938.171-1.986.171s-1.573 0-1.986.171a2.25 2.25 0 0 0-1.218 1.218c-.171.413-.171.938-.171 1.986s0 1.573-.171 1.986a2.25 2.25 0 0 1-1.218 1.218m7.968-7.968a11.68 11.68 0 0 1-7.75 7.9l-.218.068M16.5 7.5v-.9c0-1.26 0-1.89-.245-2.371a2.25 2.25 0 0 0-.983-.984C14.79 3 14.16 3 12.9 3H6.6c-1.26 0-1.89 0-2.371.245a2.25 2.25 0 0 0-.984.984C3 4.709 3 5.339 3 6.6v6.3c0 1.26 0 1.89.245 2.371c.216.424.56.768.984.984c.48.245 1.111.245 2.372.245H7.5"/></svg>
-            </button>
-          </div>
-          <pre style="background-color: rgba(0,0,0,0.2); padding: 6px; border-radius: 4px; overflow-x: auto; font-family: var(--font-code); font-size: 12px; margin: 0;">${funcInfo.example}</pre>
-        </div>
-      `;
-    }
-
-    rightContent.innerHTML = content;
-
-    // Add event listener for the copy button if it exists
-    if (funcInfo.example) {
-      const exampleButtonId = `copy-example-btn-${funcName.replace(/\s+/g, "-")}`;
-      const copyButton = rightContent.querySelector(`#${exampleButtonId}`);
-      if (copyButton) {
-        copyButton.addEventListener("click", (event) => {
-          event.stopPropagation(); // Prevent any other click listeners on parent elements
-          navigator.clipboard
-            .writeText(funcInfo.example)
-            .then(() => {
-              const originalIconHTML = copyButton.innerHTML;
-              copyButton.innerHTML =
-                '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><!-- Icon from Myna UI Icons by Praveen Juge - https://github.com/praveenjuge/mynaui-icons/blob/main/LICENSE --><path fill="none" stroke="var(--color-success, green)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20.829 12.861c.171-.413.171-.938.171-1.986s0-1.573-.171-1.986a2.25 2.25 0 0 0-1.218-1.218c-.413-.171-.938-.171-1.986-.171H11.1c-1.26 0-1.89 0-2.371.245a2.25 2.25 0 0 0-.984.984C7.5 9.209 7.5 9.839 7.5 11.1v6.525c0 1.048 0 1.573.171 1.986c.229.551.667.99 1.218 1.218c.413.171.938.171 1.986.171s1.573 0 1.986-.171m7.968-7.968a2.25 2.25 0 0 1-1.218 1.218c-.413.171-.938.171-1.986.171s-1.573 0-1.986.171a2.25 2.25 0 0 0-1.218 1.218c-.171.413-.171.938-.171 1.986s0 1.573-.171 1.986a2.25 2.25 0 0 1-1.218 1.218m7.968-7.968a11.68 11.68 0 0 1-7.75 7.9l-.218.068M16.5 7.5v-.9c0-1.26 0-1.89-.245-2.371a2.25 2.25 0 0 0-.983-.984C14.79 3 14.16 3 12.9 3H6.6c-1.26 0-1.89 0-2.371.245a2.25 2.25 0 0 0-.984.984C3 4.709 3 5.339 3 6.6v6.3c0 1.26 0 1.89.245 2.371c.216.424.56.768.984.984c.48.245 1.111.245 2.372.245H7.5"/></svg>';
-
-              setTimeout(() => {
-                copyButton.innerHTML = originalIconHTML;
-              }, 2000);
-            })
-            .catch((err) => {
-              console.error("Failed to copy example to clipboard:", err);
-              alert("Failed to copy example. See console for details.");
-            });
-        });
-      }
-    }
+/**
+ * @param {object} [options]
+ * @param {(code: string) => void} [options.insert] put an example into the sketch at the cursor
+ */
+export function createDocPanel({ insert } = {}) {
+  const saved = readState();
+  const state = {
+    selected: entryFor(hydraData, saved.selected) ?? "osc",
+    open: new Set(saved.open),
+    preview: saved.preview,
+    filter: "",
+    example: -1,
   };
 
-  // Create function tags container (horizontal flow)
-  const functionTagsContainer = document.createElement("div");
-  functionTagsContainer.style.display = "flex";
-  functionTagsContainer.style.flexWrap = "wrap";
-  functionTagsContainer.style.gap = "3px";
-  functionTagsContainer.style.alignItems = "center";
+  const savedPosition = loadPanelPosition("doc-panel");
+  const panel = el("div", "doc-panel");
+  panel.id = "doc-panel";
+  panel.style.display = "none";
+  panel.style.left = `${savedPosition?.left ?? 60}px`;
+  panel.style.top = `${savedPosition?.top ?? 60}px`;
+  // Panels saved before the tree was there are too narrow for it
+  panel.style.width = `${Math.max(savedPosition?.width ?? 0, DEFAULT_SIZE.width)}px`;
+  panel.style.height = `${savedPosition?.height ?? DEFAULT_SIZE.height}px`;
 
-  // Create function list by categories
-  Object.keys(FUNCTION_CATEGORIES).forEach((catKey) => {
-    const category = FUNCTION_CATEGORIES[catKey];
+  // Title bar
+  const handle = el("div", "doc-handle");
+  handle.append(el("div", "doc-title", "HYDRA DOCS"));
+  const keys = el("span", "doc-keys shortcut", "F1 · Alt/⌥+H");
+  keys.title = "Open the docs on the function under the cursor";
+  handle.append(keys);
+  const closeButton = el("button", "doc-close", "×");
+  closeButton.title = "Close (Esc)";
+  closeButton.setAttribute("aria-label", "Close the docs");
+  closeButton.addEventListener("click", () => hide());
+  handle.append(closeButton);
 
-    // Create category heading
-    const categoryHeading = document.createElement("div");
-    categoryHeading.style.fontWeight = "600";
-    categoryHeading.style.backgroundColor = category.color;
-    categoryHeading.style.color = "black";
-    categoryHeading.style.padding = "2px 8px";
-    categoryHeading.style.borderRadius = "4px";
-    categoryHeading.textContent = category.title;
+  // Tree
+  const side = el("div", "doc-side");
+  const filter = el("input", "doc-filter");
+  filter.type = "search";
+  filter.placeholder = "filter… ↑↓";
+  filter.setAttribute("aria-label", "Filter hydra functions");
+  filter.spellcheck = false;
+  const tree = el("div", "doc-tree");
+  tree.setAttribute("role", "tree");
+  side.append(filter, tree);
 
-    functionTagsContainer.appendChild(categoryHeading);
+  // Detail
+  const detail = el("div", "doc-detail");
+  const body = el("div", "doc-body");
+  body.append(side, detail);
 
-    category.functions.forEach((funcName) => {
-      // Create tag-like container for each function
-      const funcTag = document.createElement("div");
-      funcTag.textContent = funcName;
-      funcTag.style.backgroundColor = `${category.color}20`; // 12% opacity background
-      funcTag.style.color = "var(--color-text-primary)";
-      funcTag.style.padding = "2px 8px";
-      funcTag.style.borderRadius = "3px";
-      funcTag.style.fontSize = "11px";
-      funcTag.style.cursor = "pointer";
-      funcTag.style.height = "fit-content";
-      funcTag.style.transition = "all 0.15s ease";
-      funcTag.style.border = `1px solid ${category.color}30`; // 19% opacity border
+  const grip = el("div", "resize-grip");
+  panel.append(handle, body, grip);
 
-      // Hover effects
-      funcTag.addEventListener("mouseenter", () => {
-        funcTag.style.backgroundColor = `${category.color}40`; // 25% opacity on hover
-        funcTag.style.transform = "translateY(-1px)";
-        funcTag.style.boxShadow = "0 2px 4px rgba(0,0,0,0.1)";
-      });
+  const preview = createDocPreview();
+  const previewCaption = el("span", "doc-preview-caption");
+  let runToken = 0;
 
-      funcTag.addEventListener("mouseleave", () => {
-        if (selectedFunction !== funcName) {
-          funcTag.style.backgroundColor = `${category.color}20`; // Back to 12% opacity
-          funcTag.style.transform = "translateY(0)";
-          funcTag.style.boxShadow = "none";
+  function save() {
+    writeState(state);
+  }
+
+  // --- tree ---------------------------------------------------------------
+
+  function renderTree() {
+    const filtered = state.filter.trim() !== "";
+    const categories = filterCategories(hydraData, state.filter);
+    tree.replaceChildren();
+    if (!categories.length) {
+      tree.append(el("div", "doc-empty", "nothing matches"));
+      return;
+    }
+    for (const category of categories) {
+      const open = filtered || state.open.has(category.key);
+      const row = el("button", "doc-cat");
+      row.type = "button";
+      row.setAttribute("aria-expanded", String(open));
+      row.dataset.category = category.key;
+      const swatch = el("i", "doc-swatch");
+      swatch.style.background = category.color;
+      row.append(
+        el("span", "doc-fold", open ? "▾" : "▸"),
+        swatch,
+        el("span", "doc-cat-name", category.title.toLowerCase()),
+        el("span", "doc-count", String(category.functions.length)),
+      );
+      tree.append(row);
+      if (!open) continue;
+      for (const name of category.functions) {
+        const item = el("button", "doc-fn", name);
+        item.type = "button";
+        item.dataset.fn = name;
+        item.setAttribute("role", "treeitem");
+        if (name === state.selected) {
+          item.classList.add("selected");
+          item.setAttribute("aria-selected", "true");
         }
-      });
+        tree.append(item);
+      }
+    }
+  }
 
-      // Click event to show details
-      funcTag.addEventListener("click", () => {
-        // Clear previous selection styling
-        if (selectedFunction) {
-          const tags = functionTagsContainer.querySelectorAll("div");
-          tags.forEach((tag) => {
-            if (tag.textContent === selectedFunction) {
-              tag.style.backgroundColor = `${category.color}20`; // Reset background
-              tag.style.transform = "translateY(0)";
-              tag.style.boxShadow = "none";
-              tag.style.fontWeight = "400";
-            }
-          });
-        }
-
-        // Set new selection
-        selectedFunction = funcName;
-        funcTag.style.backgroundColor = `${category.color}40`; // 25% opacity for selected
-        funcTag.style.fontWeight = "600";
-        funcTag.style.boxShadow = "0 2px 4px rgba(0,0,0,0.15)";
-
-        // Show function details
-        showFunctionDetails(funcName);
-      });
-
-      functionTagsContainer.appendChild(funcTag);
-    });
+  tree.addEventListener("click", (event) => {
+    const fn = event.target.closest("[data-fn]");
+    if (fn) {
+      select(fn.dataset.fn);
+      return;
+    }
+    const cat = event.target.closest("[data-category]");
+    if (cat && !state.filter.trim()) {
+      const key = cat.dataset.category;
+      if (state.open.has(key)) state.open.delete(key);
+      else state.open.add(key);
+      save();
+      renderTree();
+    }
   });
-  leftSidebar.appendChild(functionTagsContainer);
 
-  // Add initial content to right panel
-  rightContent.innerHTML = `
-    <div style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; color: var(--color-text-secondary);">
-      <div style="font-size: 36px; margin-bottom: 6px;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Myna UI Icons by Praveen Juge - https://github.com/praveenjuge/mynaui-icons/blob/main/LICENSE --><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9.8V20m0-10.2c0-1.704.107-3.584-1.638-4.473C9.72 5 8.88 5 7.2 5H4.6C3.364 5 3 5.437 3 6.6v8.8c0 .568-.036 1.195.546 1.491c.214.109.493.109 1.052.109H7.43c2.377 0 3.26 1.036 4.569 3m0-10.2c0-1.704-.108-3.584 1.638-4.473C14.279 5 15.12 5 16.8 5h2.6c1.235 0 1.6.436 1.6 1.6v8.8c0 .567.035 1.195-.546 1.491c-.213.109-.493.109-1.052.109h-2.833c-2.377 0-3.26 1.036-4.57 3"/></svg>
-      </div>
-      <div>Pick a function below to see its documentation</div>
-    </div>
-  `;
+  filter.addEventListener("input", () => {
+    state.filter = filter.value;
+    const shown = visibleFunctions(filterCategories(hydraData, state.filter), () => true, true);
+    // Show the best match while typing: the name itself, or the first hit
+    const exact = shown.find((name) => name.toLowerCase() === state.filter.trim().toLowerCase());
+    if (state.filter.trim() && shown.length && !shown.includes(state.selected)) {
+      select(exact ?? shown[0], { keepFocus: true });
+    } else if (exact && exact !== state.selected) {
+      select(exact, { keepFocus: true });
+    } else {
+      renderTree();
+    }
+  });
 
-  // Add columns to the content container
-  contentContainer.appendChild(rightContent);
-  contentContainer.appendChild(leftSidebar);
-
-  // Add content container to panel
-  panel.appendChild(contentContainer);
-
-  // Make panel resizable by its bottom-right corner
-  const resizeHandle = document.createElement("div");
-  resizeHandle.className = "resize-grip";
-  panel.appendChild(resizeHandle);
-
-  let initialX, initialY, initialWidth, initialHeight;
-
-  function onResizeStart(e) {
-    initialX = e.clientX;
-    initialY = e.clientY;
-    initialWidth = panel.offsetWidth;
-    initialHeight = panel.offsetHeight;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-
-  function onResizeMove(e) {
-    const width = initialWidth + (e.clientX - initialX);
-    const height = initialHeight + (e.clientY - initialY);
-
-    if (width > 300) panel.style.width = width + "px";
-    if (height > 200) panel.style.height = height + "px";
-
-    // Save the new dimensions
-    savePanelPosition("doc-panel", {
-      left: Number.parseInt(panel.style.left),
-      top: Number.parseInt(panel.style.top),
-      width: Number.parseInt(panel.style.width),
-      height: Number.parseInt(panel.style.height),
-    });
-  }
-
-  trackPointerDrag(resizeHandle, { start: onResizeStart, move: onResizeMove });
-
-  // Add the panel to the document
-  document.body.appendChild(panel);
-
-  // Make the panel draggable
-  let offsetX, offsetY;
-
-  function onDragStart(e) {
-    panel.classList.add("dragging");
-    offsetX = e.clientX - panel.getBoundingClientRect().left;
-    offsetY = e.clientY - panel.getBoundingClientRect().top;
-  }
-
-  function onDragMove(e) {
-    // Keep the title bar on screen, or there is nothing left to drag it back by
-    const top = Math.min(
-      Math.max(0, e.clientY - offsetY),
-      window.innerHeight - handle.offsetHeight,
+  function step(delta) {
+    const filtered = state.filter.trim() !== "";
+    const shown = visibleFunctions(
+      filterCategories(hydraData, state.filter),
+      (key) => state.open.has(key),
+      filtered,
     );
-    panel.style.left = e.clientX - offsetX + "px";
-    panel.style.top = top + "px";
+    if (!shown.length) return;
+    const at = shown.indexOf(state.selected);
+    const next = at === -1 ? 0 : Math.min(shown.length - 1, Math.max(0, at + delta));
+    select(shown[next], { keepFocus: true });
   }
 
-  function onDragEnd() {
-    panel.classList.remove("dragging");
+  filter.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      step(event.key === "ArrowDown" ? 1 : -1);
+    } else if (event.key === "Escape") {
+      event.stopPropagation();
+      if (filter.value) {
+        filter.value = "";
+        state.filter = "";
+        renderTree();
+      } else {
+        hide();
+      }
+    }
+  });
 
-    // Save the new position
-    savePanelPosition("doc-panel", {
-      left: Number.parseInt(panel.style.left),
-      top: Number.parseInt(panel.style.top),
-      width: Number.parseInt(panel.style.width),
-      height: Number.parseInt(panel.style.height),
+  tree.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      step(event.key === "ArrowDown" ? 1 : -1);
+      tree.querySelector(".doc-fn.selected")?.focus();
+    }
+  });
+
+  // --- detail -------------------------------------------------------------
+
+  function renderDetail() {
+    const name = state.selected;
+    const entry = hydraData.functions[name];
+    const category = categoryOf(hydraData, name);
+    detail.replaceChildren();
+    detail.scrollTop = 0;
+    if (!entry) {
+      detail.append(el("div", "doc-empty", "pick a function on the left"));
+      return;
+    }
+    detail.style.setProperty("--doc-category", category?.color ?? "currentColor");
+
+    const crumb = el("div", "doc-crumb", `${category?.title.toLowerCase() ?? ""} › ${name}`);
+    const signature = signatureOf(hydraData, name);
+    const sig = el("div", "doc-signature");
+    sig.append(
+      el("span", "doc-sig-prefix", signature.prefix),
+      el("span", "doc-sig-name", signature.name),
+      el("span", "doc-sig-args", signature.call ? `(${signature.args})` : signature.args),
+    );
+    sig.title = signatureText(signature);
+    const description = el("p", "doc-description", entry.description);
+    detail.append(crumb, sig, description);
+
+    if (entry.params?.length) {
+      const params = el("div", "doc-params");
+      for (const param of entry.params) {
+        params.append(
+          el("span", "doc-param-name", param.name),
+          el("span", "doc-param-default", param.default ?? ""),
+          el("span", "doc-param-text", param.description ?? ""),
+        );
+      }
+      detail.append(params);
+    }
+
+    const examples = examplesOf(hydraData, name);
+    const layout = el("div", "doc-examples-layout");
+    const list = el("div", "doc-examples");
+    examples.forEach((example, index) => {
+      list.append(renderExample(example, index));
     });
+
+    const box = el("div", "doc-preview");
+    const frame = el("div", "doc-preview-frame");
+    frame.append(preview.canvas);
+    const toggle = el("label", "doc-preview-toggle");
+    const checkbox = el("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = state.preview;
+    checkbox.addEventListener("change", () => {
+      state.preview = checkbox.checked;
+      save();
+      if (state.preview) {
+        const index = state.example >= 0 ? state.example : firstAutoExample(examples);
+        if (index >= 0) runInPreview(index);
+      } else {
+        preview.stop();
+        state.example = -1;
+        markRunning();
+        previewCaption.textContent = "preview off";
+      }
+      updateActive();
+    });
+    toggle.append(checkbox, el("span", "", "preview"));
+    const foot = el("div", "doc-preview-foot");
+    foot.append(previewCaption, toggle);
+    box.append(frame, foot);
+
+    layout.append(list, box);
+    detail.append(el("div", "doc-section", "examples"), layout);
+
+    if (entry.seeAlso?.length) {
+      const also = el("div", "doc-see-also");
+      also.append(el("span", "", "see also"));
+      for (const other of entry.seeAlso) {
+        if (!hydraData.functions[other]) continue;
+        const link = el("button", "doc-link", other);
+        link.type = "button";
+        link.addEventListener("click", () => select(other));
+        also.append(link);
+      }
+      detail.append(also);
+    }
+
+    state.example = -1;
+    if (!state.preview) {
+      preview.stop();
+      previewCaption.textContent = "preview off";
+    } else {
+      const first = firstAutoExample(examples);
+      if (first >= 0) runInPreview(first);
+      else {
+        preview.stop();
+        previewCaption.textContent = "press run to try one";
+      }
+    }
   }
 
-  trackPointerDrag(handle, { start: onDragStart, move: onDragMove, end: onDragEnd });
+  function renderExample(example, index) {
+    const card = el("div", "doc-example");
+    card.dataset.example = String(index);
+    const head = el("div", "doc-example-head");
+    head.append(el("span", "doc-example-title", example.title));
+    if (example.needs) head.append(el("span", "doc-example-needs", NEEDS[example.needs] ?? ""));
+    const actions = el("span", "doc-example-actions");
+    const run = el("button", "doc-action", "run");
+    run.type = "button";
+    run.title = "Show it in the preview (your sketch keeps playing)";
+    run.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!state.preview) {
+        state.preview = true;
+        save();
+        const box = detail.querySelector(".doc-preview-toggle input");
+        if (box) box.checked = true;
+        updateActive();
+      }
+      runInPreview(index);
+    });
+    actions.append(run);
+    if (insert) {
+      const put = el("button", "doc-action", "insert");
+      put.type = "button";
+      put.title = "Put it into your sketch at the cursor";
+      put.addEventListener("click", (event) => {
+        event.stopPropagation();
+        insert(example.code);
+        flash(put, "inserted");
+      });
+      actions.append(put);
+    }
+    const copy = el("button", "doc-action doc-copy");
+    copy.type = "button";
+    copy.title = "Copy";
+    copy.setAttribute("aria-label", "Copy the example");
+    copy.innerHTML = COPY_ICON;
+    copy.addEventListener("click", (event) => {
+      event.stopPropagation();
+      navigator.clipboard
+        ?.writeText(example.code)
+        .then(() => flash(copy, "copied"))
+        .catch(() => flash(copy, "can't copy"));
+    });
+    actions.append(copy);
+    head.append(actions);
+    const code = el("pre", "doc-example-code", example.code);
+    card.append(head, code);
+    // A click on the card shows it, unless it would ask for a camera
+    card.addEventListener("click", (event) => {
+      if (window.getSelection?.().toString()) return; // selecting code to copy
+      if (event.target.closest("button")) return;
+      if (state.preview && runsByItself(example)) runInPreview(index);
+    });
+    return card;
+  }
 
-  // Keep the panel's bottom and its resize grip on screen, however short the
-  // window or tall the saved size
+  function flash(button, text) {
+    const before = button.innerHTML;
+    button.textContent = text;
+    button.classList.add("done");
+    setTimeout(() => {
+      button.innerHTML = before;
+      button.classList.remove("done");
+    }, 1200);
+  }
+
+  function markRunning() {
+    for (const card of detail.querySelectorAll(".doc-example")) {
+      card.classList.toggle("running", Number(card.dataset.example) === state.example);
+    }
+  }
+
+  async function runInPreview(index) {
+    const example = examplesOf(hydraData, state.selected)[index];
+    if (!example) return;
+    state.example = index;
+    markRunning();
+    const token = ++runToken;
+    previewCaption.textContent = example.needs === "camera" ? "asking for a camera…" : "…";
+    const result = await preview.run(example.code);
+    if (token !== runToken) return;
+    previewCaption.textContent = result.success ? example.title : `error: ${result.message}`;
+    previewCaption.classList.toggle("error", !result.success);
+  }
+
+  function select(name, { keepFocus = false } = {}) {
+    if (!hydraData.functions[name]) return;
+    state.selected = name;
+    const category = categoryOf(hydraData, name);
+    if (category && !state.open.has(category.key)) state.open.add(category.key);
+    save();
+    renderTree();
+    renderDetail();
+    const item = tree.querySelector(".doc-fn.selected");
+    item?.scrollIntoView({ block: "nearest" });
+    if (!keepFocus) item?.focus({ preventScroll: true });
+  }
+
+  // --- show and hide ------------------------------------------------------
+
+  // Draw the preview only while it can be seen
+  function updateActive() {
+    const visible =
+      panel.style.display !== "none" && !document.body.classList.contains("ui-hidden");
+    preview.setActive(visible && state.preview);
+  }
+  new MutationObserver(updateActive).observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+
   function fitToWindow() {
     const top = Math.max(0, Number.parseInt(panel.style.top) || 0);
-    const maxHeight = Math.max(200, window.innerHeight - top - 20);
+    const maxHeight = Math.max(MIN_SIZE.height, window.innerHeight - top - 20);
     if (panel.offsetHeight > maxHeight) panel.style.height = `${maxHeight}px`;
+    const left = Number.parseInt(panel.style.left) || 0;
+    const maxWidth = Math.max(MIN_SIZE.width, window.innerWidth - left - 10);
+    if (panel.offsetWidth > maxWidth) panel.style.width = `${maxWidth}px`;
   }
 
   function show() {
+    const wasHidden = panel.style.display === "none";
     panel.style.display = "flex";
     fitToWindow();
+    if (wasHidden) {
+      renderTree();
+      renderDetail();
+    }
+    updateActive();
   }
 
-  // Return an object with methods to control the panel
+  function hide() {
+    panel.style.display = "none";
+    preview.stop();
+    state.example = -1;
+    updateActive();
+  }
+
+  /**
+   * Open the docs on `word` (a function name from the code) when it has docs;
+   * with no such word, open as they were, or close them if they are open.
+   */
+  function open(word) {
+    const name = entryFor(hydraData, word);
+    if (name) {
+      if (panel.style.display === "none") {
+        state.selected = name;
+        const category = categoryOf(hydraData, name);
+        if (category) state.open.add(category.key);
+        save();
+        show();
+      } else select(name);
+      tree.querySelector(".doc-fn.selected")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (panel.style.display === "none") {
+      show();
+      filter.focus();
+    } else hide();
+  }
+
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && event.target !== filter) {
+      event.stopPropagation();
+      hide();
+    }
+  });
+
+  // --- move and resize ------------------------------------------------------
+
+  function savePosition() {
+    savePanelPosition("doc-panel", {
+      left: Number.parseInt(panel.style.left),
+      top: Number.parseInt(panel.style.top),
+      width: Number.parseInt(panel.style.width),
+      height: Number.parseInt(panel.style.height),
+    });
+  }
+
+  let resizeFrom = null;
+  trackPointerDrag(grip, {
+    start: (e) => {
+      resizeFrom = { x: e.clientX, y: e.clientY, w: panel.offsetWidth, h: panel.offsetHeight };
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    move: (e) => {
+      const width = Math.max(MIN_SIZE.width, resizeFrom.w + e.clientX - resizeFrom.x);
+      const height = Math.max(MIN_SIZE.height, resizeFrom.h + e.clientY - resizeFrom.y);
+      panel.style.width = `${width}px`;
+      panel.style.height = `${height}px`;
+      savePosition();
+    },
+  });
+
+  let offsetX = 0;
+  let offsetY = 0;
+  trackPointerDrag(handle, {
+    start: (e) => {
+      if (e.target.closest("button")) return false;
+      panel.classList.add("dragging");
+      const rect = panel.getBoundingClientRect();
+      offsetX = e.clientX - rect.left;
+      offsetY = e.clientY - rect.top;
+    },
+    move: (e) => {
+      // Keep the title bar on screen, or there is nothing left to drag it back by
+      const top = Math.min(
+        Math.max(0, e.clientY - offsetY),
+        window.innerHeight - handle.offsetHeight,
+      );
+      panel.style.left = `${e.clientX - offsetX}px`;
+      panel.style.top = `${top}px`;
+    },
+    end: () => {
+      panel.classList.remove("dragging");
+      savePosition();
+    },
+  });
+
+  document.body.appendChild(panel);
+
   return {
     panel,
-    toggle: () => {
-      if (panel.style.display === "none") {
-        show();
-      } else {
-        panel.style.display = "none";
-      }
-    },
+    toggle: () => (panel.style.display === "none" ? show() : hide()),
     show,
-    hide: () => {
-      panel.style.display = "none";
-    },
+    hide,
+    open,
     isVisible: () => panel.style.display !== "none",
   };
 }

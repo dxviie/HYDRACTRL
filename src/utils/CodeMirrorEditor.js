@@ -79,7 +79,7 @@ const hydraFunctions = Object.fromEntries(
       params: func.params.map((param) =>
         param.default ? `${param.name} = ${param.default}` : param.name,
       ),
-      example: func.example,
+      example: func.examples?.[0]?.code,
     },
   ]),
 );
@@ -138,7 +138,9 @@ function hydraCompletions(context) {
         label: keyword,
         type: "function",
         detail: paramInfo,
-        info: `${funcData.description}`,
+        info: funcData.example
+          ? `${funcData.description}\n\nExample: ${funcData.example}`
+          : funcData.description,
         apply: keyword + "(", // Add opening parenthesis for function call
         boost: 1,
       };
@@ -175,7 +177,9 @@ function hydraCompletions(context) {
           label: keyword,
           type: "method",
           detail: paramInfo,
-          info: `${funcData.description} \n\nExample: ${funcData.example} `,
+          info: funcData.example
+            ? `${funcData.description}\n\nExample: ${funcData.example}`
+            : funcData.description,
           apply: keyword + "(", // Add opening parenthesis for function call
           boost: 1,
         };
@@ -403,6 +407,13 @@ export function createCodeMirrorEditor(container, initialCode = "") {
     // Take files dropped on the editor instead of pasting them (the desktop
     // app's media drops). Returns a function that stops it.
     handleFileDrops: (handler) => watchFileDrops(view, handler),
+    // The name under the cursor (or just before it), for help on it: "osc"
+    // with the cursor in or right after `osc(`; null on spaces and symbols
+    wordAtCursor: () => {
+      const { head } = view.state.selection.main;
+      const word = view.state.wordAt(head) ?? (head > 0 ? view.state.wordAt(head - 1) : null);
+      return word ? view.state.sliceDoc(word.from, word.to) : null;
+    },
     // Put lines of code near `pos`, where they don't split a statement
     insertLines: (pos, lines) => view.dispatch(insertLines(view.state, pos, lines)),
     // Add method to manually update theme

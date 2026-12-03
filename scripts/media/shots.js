@@ -356,9 +356,9 @@ async function builtinDocs({ base, out }) {
     await hide(page, "#editor-container");
     await page.click(".docs-button");
     await sleep(500);
-    await place(page, ".doc-panel", { left: 36, top: 36 });
-    await page.locator(".doc-panel").getByText("modulateRotate", { exact: true }).click();
-    await sleep(500);
+    await place(page, ".doc-panel", { left: 36, top: 36, width: 664, height: 369 });
+    await page.evaluate(() => window.docPanel.open("modulateRotate"));
+    await sleep(800);
     const clip = { x: 16, y: 16, width: 720, height: 405 };
     await still(page, { clip, file: join(out, "builtin-docs.jpg") });
   });

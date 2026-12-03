@@ -19,6 +19,7 @@
         "saturate",
         "thresh",
         "hue",
+        "shift",
         "r",
         "g",
         "b"
@@ -65,7 +66,7 @@
     "external": {
       "title": "External",
       "color": "#99ccff",
-      "functions": ["initCam", "initImage", "initVideo", "init", "initStream", "initScreen"]
+      "functions": ["initCam", "initImage", "initVideo", "init", "initScreen"]
     },
     "settings": {
       "title": "Settings",
@@ -97,692 +98,2834 @@
   },
   "functions": {
     "noise": {
-      "description": "Generate Perlin noise",
-      "example": "noise(scale = 10, offset = 0.1).out()",
+      "description": "Smooth, drifting clouds of grey from simplex noise. Its values run from -1 to 1, so about half the screen sits at black; scale sets the size of the blobs and offset how fast they churn.",
       "params": [
-        { "name": "scale", "default": "10", "description": "Scale of noise" },
-        { "name": "offset", "default": "0.1", "description": "Time offset for animation" }
+        {
+          "name": "scale",
+          "default": "10",
+          "description": "Size of the pattern: higher packs in more, smaller blobs. 1–20"
+        },
+        {
+          "name": "offset",
+          "default": "0.1",
+          "description": "How fast the clouds change; 0 freezes them. 0–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "drifting clouds",
+          "code": "noise(10, 0.1)\n  .out()"
+        },
+        {
+          "title": "large, slow shapes",
+          "code": "noise(1.5, 0.05)\n  .color(0.3, 0.7, 1)\n  .out()"
+        },
+        {
+          "title": "fine grain boiling fast",
+          "code": "noise(40, 1)\n  .thresh(0.2, 0.05)\n  .out()"
+        },
+        {
+          "title": "noise bends another pattern",
+          "code": "osc(20, 0.05, 1.2)\n  .modulate(noise(3, 0.2), 0.3)\n  .out()"
+        },
+        {
+          "title": "zoom with the mouse",
+          "code": "noise(() => 1 + mouse.x / width * 20, 0.1)\n  .color(1, 0.5, 0.8)\n  .out()"
+        },
+        {
+          "title": "liquid colour with trails",
+          "code": "noise(3, 0.1)\n  .mult(osc(8, 0.05, 1.5))\n  .modulateScale(noise(1, 0.05), 0.5)\n  .blend(src(o0).scale(1.01), 0.8)\n  .out()"
+        }
+      ],
+      "seeAlso": ["voronoi", "osc", "modulate"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "voronoi": {
-      "description": "Generate 2D voronoi cells",
-      "example": "voronoi(scale = 5, speed = 0.3, blending = 0.3).out()",
+      "description": "Cells like cracked mud or stained glass: each cell gets one grey tone and its centre wanders slowly. Blending darkens each cell away from its centre, which brings the edges out.",
       "params": [
-        { "name": "scale", "default": "5", "description": "Scale of voronoi cells" },
-        { "name": "speed", "default": "0.3", "description": "Speed of cell movement" },
-        { "name": "blending", "default": "0.3", "description": "Blending amount" }
+        {
+          "name": "scale",
+          "default": "5",
+          "description": "How many cells across: higher gives smaller cells. 2–30"
+        },
+        {
+          "name": "speed",
+          "default": "0.3",
+          "description": "How fast the cell centres wander; 0 holds them still. 0–2"
+        },
+        {
+          "name": "blending",
+          "default": "0.3",
+          "description": "How much each cell darkens toward its edges: 0 is flat, above 1 leaves dark seams. 0–1.5"
+        }
       ],
+      "examples": [
+        {
+          "title": "drifting cells",
+          "code": "voronoi(5, 0.3, 0.3)\n  .out()"
+        },
+        {
+          "title": "flat cells, no shading",
+          "code": "voronoi(8, 0.2, 0)\n  .color(1, 0.6, 0.3)\n  .out()"
+        },
+        {
+          "title": "dark seams like cracked mud",
+          "code": "voronoi(6, 0.1, 1.4)\n  .contrast(1.5)\n  .out()"
+        },
+        {
+          "title": "cells warp a pattern",
+          "code": "osc(30, 0.05, 1)\n  .modulate(voronoi(4, 0.5), 0.2)\n  .out()"
+        },
+        {
+          "title": "cell count on the beat",
+          "code": "voronoi([3, 6, 12, 24].fast(0.5), 0.3, 0.5)\n  .color(0.4, 0.9, 1)\n  .out()"
+        },
+        {
+          "title": "glowing tiles with trails",
+          "code": "voronoi(12, 0.4, 0.8)\n  .mult(osc(6, 0.1, 2).rotate(0.5))\n  .blend(src(o0).scale(1.01), 0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["noise", "modulate", "colorama"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "osc": {
-      "description": "Sine wave oscillator",
-      "example": "osc(frequency = 60, sync = 0.1, offset = 0).out()",
+      "description": "Stripes from a sine wave, the source most sketches start from. Frequency sets how many stripes, sync how fast they scroll, and offset pulls red and blue apart from green: at 0 the stripes are grey.",
       "params": [
-        { "name": "frequency", "default": "60", "description": "Frequency of sine" },
-        { "name": "sync", "default": "0.1", "description": "Sync/speed of oscillation" },
-        { "name": "offset", "default": "0", "description": "Color offset" }
+        {
+          "name": "frequency",
+          "default": "60",
+          "description": "Stripe density: 60 gives about ten stripes, 2 a soft gradient, 200 fine lines. 1–200"
+        },
+        {
+          "name": "sync",
+          "default": "0.1",
+          "description": "Scroll speed; negative scrolls the other way, 0 holds still. -1–1"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "How far the colours are pulled apart: 0 is grey, 1–2 rainbow stripes. 0–6.28"
+        }
       ],
+      "examples": [
+        {
+          "title": "grey stripes",
+          "code": "osc()\n  .out()"
+        },
+        {
+          "title": "rainbow stripes",
+          "code": "osc(20, 0.1, 1.5)\n  .out()"
+        },
+        {
+          "title": "fine lines crossed into a grid",
+          "code": "osc(100, 0.02)\n  .mult(osc(100, 0.02).rotate(1.5708))\n  .out()"
+        },
+        {
+          "title": "frequency on the beat",
+          "code": "osc([10, 30, 60].fast(0.5), 0.1, 1.2)\n  .kaleid(4)\n  .out()"
+        },
+        {
+          "title": "colour split with the mouse",
+          "code": "osc(20, 0.1, () => mouse.x / width * 6.28)\n  .out()"
+        },
+        {
+          "title": "liquid stripes with trails",
+          "code": "osc(8, -0.1, 1.5)\n  .rotate(0, 0.05)\n  .modulate(osc(3, 0.2).rotate(1.2), 0.4)\n  .mult(shape(4, 0.6, 0.4))\n  .blend(src(o0), 0.6)\n  .out()"
+        }
+      ],
+      "seeAlso": ["noise", "shape", "kaleid"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "shape": {
-      "description": "Generate a 2D shape",
-      "example": "shape(sides = 3, radius = 0.3, smoothing = 0.01).out()",
+      "description": "A filled polygon in the middle of the screen, white on black. Many sides make a circle; smoothing softens the edge into a glow. It is drawn in screen space, so on a wide screen it stretches wide.",
       "params": [
-        { "name": "sides", "default": "3", "description": "Number of sides" },
-        { "name": "radius", "default": "0.3", "description": "Size of shape" },
-        { "name": "smoothing", "default": "0.01", "description": "Amount of edge smoothing" }
+        {
+          "name": "sides",
+          "default": "3",
+          "description": "Number of sides: 3 is a triangle, 4 a square, 30 and up looks round. 3–60"
+        },
+        {
+          "name": "radius",
+          "default": "0.3",
+          "description": "Size: 1 touches the edges of the screen, past about 1.4 it fills it. 0–1.2"
+        },
+        {
+          "name": "smoothing",
+          "default": "0.01",
+          "description": "Width of the soft edge: 0.01 is crisp, 0.5 and up a glow. 0–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "a triangle",
+          "code": "shape(3, 0.3, 0.01)\n  .out()"
+        },
+        {
+          "title": "a soft round glow",
+          "code": "shape(40, 0.2, 0.6)\n  .color(1, 0.5, 0.2)\n  .out()"
+        },
+        {
+          "title": "a grid of squares",
+          "code": "shape(4, 0.5, 0.01)\n  .repeat(6, 4)\n  .scrollX(0, 0.05)\n  .out()"
+        },
+        {
+          "title": "side count on the beat",
+          "code": "shape([3, 4, 5, 6, 8].fast(0.5), 0.4, 0.02)\n  .rotate(0, 0.2)\n  .out()"
+        },
+        {
+          "title": "a breathing ring",
+          "code": "shape(50, () => 0.3 + Math.sin(time * 2) * 0.08, 0.01)\n  .diff(shape(50, 0.2, 0.01))\n  .color(0.4, 1, 0.8)\n  .out()"
+        },
+        {
+          "title": "a tunnel of squares",
+          "code": "shape(4, 0.15, 0.01)\n  .color(0.2, 0.8, 1)\n  .add(src(o0).scale(1.08).rotate(0.05), 0.85)\n  .out()"
+        }
+      ],
+      "seeAlso": ["mask", "repeat", "luma"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "gradient": {
-      "description": "Generate a color gradient",
-      "example": "gradient(speed = 0).out()",
-      "params": [{ "name": "speed", "default": "0", "description": "Speed of gradient animation" }],
+      "description": "A colour ramp over the whole screen: red grows to the right and green upward. Blue follows a sine of time times speed, so at 0 there is none and above 0 it pulses, spending half its time at nothing.",
+      "params": [
+        {
+          "name": "speed",
+          "default": "0",
+          "description": "How fast the blue pulses; 0 leaves no blue. 0–2"
+        }
+      ],
+      "examples": [
+        {
+          "title": "red and green ramp",
+          "code": "gradient()\n  .out()"
+        },
+        {
+          "title": "a pulsing blue",
+          "code": "gradient(1)\n  .out()"
+        },
+        {
+          "title": "colour a shape",
+          "code": "shape(5, 0.5, 0.2)\n  .mult(gradient(0.5))\n  .out()"
+        },
+        {
+          "title": "blocks whose blue follows the mouse",
+          "code": "gradient(() => mouse.x / width * 4)\n  .pixelate(16, 9)\n  .out()"
+        },
+        {
+          "title": "a turning colour mandala",
+          "code": "gradient(0.4)\n  .kaleid(6)\n  .rotate(0, 0.1)\n  .modulateRotate(noise(2, 0.1), 0.5)\n  .saturate(1.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["osc", "solid", "colorama"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "solid": {
-      "description": "Generate a solid color",
-      "example": "solid(r = 0, g = 0, b = 0, a = 1).out()",
+      "description": "Fills the screen with one flat colour, black by default. On its own it's a backdrop: it earns its place behind layered pictures, as a wash with blend, under a mask, or to fade feedback to black.",
       "params": [
-        { "name": "r", "default": "0", "description": "Red component (0-1)" },
-        { "name": "g", "default": "0", "description": "Green component (0-1)" },
-        { "name": "b", "default": "0", "description": "Blue component (0-1)" },
-        { "name": "a", "default": "1", "description": "Alpha component (0-1)" }
+        {
+          "name": "r",
+          "default": "0",
+          "description": "Red. 0–1"
+        },
+        {
+          "name": "g",
+          "default": "0",
+          "description": "Green. 0–1"
+        },
+        {
+          "name": "b",
+          "default": "0",
+          "description": "Blue. 0–1"
+        },
+        {
+          "name": "a",
+          "default": "1",
+          "description": "Alpha, how opaque: matters when the colour is layered over something. 0–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "a flat colour",
+          "code": "solid(0.9, 0.2, 0.4)\n  .out()"
+        },
+        {
+          "title": "a backdrop behind a shape",
+          "code": "solid(0.1, 0.1, 0.3)\n  .layer(shape(6, 0.4, 0.01).color(1, 0.8, 0.2).luma())\n  .out()"
+        },
+        {
+          "title": "a colour wash over stripes",
+          "code": "osc(30, 0.1, 1)\n  .blend(solid(1, 0.4, 0), 0.5)\n  .out()"
+        },
+        {
+          "title": "a colour that changes in a mask",
+          "code": "solid(() => Math.sin(time) * 0.5 + 0.5, 0.3, 0.8)\n  .mask(shape(4, 0.6, 0.1))\n  .out()"
+        },
+        {
+          "title": "trails fading to black",
+          "code": "src(o0)\n  .scale(1.01)\n  .blend(solid(), 0.05)\n  .add(shape(3, 0.1, 0.01).scrollX(() => Math.sin(time) * 0.3))\n  .out()"
+        }
+      ],
+      "seeAlso": ["layer", "blend", "mask"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "src": {
-      "description": "Use an input source buffer",
-      "example": "src(s0).out()",
+      "description": "Starts a chain from a source (a camera, screen, picture or video in s0–s3) or from an output (o0–o3). Reading the output you draw into is feedback: the last frame comes back in, which is how trails and tunnels are made.",
       "params": [
-        { "name": "source", "description": "Source buffer to use (s0, s1, s2, s3, o0, o1, o2, o3)" }
+        {
+          "name": "texture",
+          "description": "What to read: a source s0–s3 or an output o0–o3. It wraps at the edges, so shrinking it tiles it"
+        }
       ],
+      "examples": [
+        {
+          "title": "a camera with ghost trails",
+          "code": "s0.initCam()\nsrc(s0)\n  .saturate(2)\n  .blend(src(o0).scale(1.01).hue(0.02), 0.85)\n  .out()"
+        },
+        {
+          "title": "a dot leaving trails",
+          "code": "src(o0)\n  .scrollY(0.004)\n  .hue(0.01)\n  .brightness(-0.005)\n  .layer(\n    shape(30, 0.06)\n      .color(1, 0.8, 0.2)\n      .scrollX(() => Math.sin(time) * 0.4)\n      .luma()\n  )\n  .out()"
+        },
+        {
+          "title": "read another output",
+          "code": "noise(3, 0.2).out(o1)\nosc(20, 0.1, 1)\n  .modulate(src(o1), 0.3)\n  .out(o0)"
+        },
+        {
+          "title": "tiles when shrunk",
+          "code": "osc(20, 0.1, 1)\n  .kaleid(5)\n  .out(o1)\nsrc(o1)\n  .scale(0.5)\n  .out(o0)"
+        }
+      ],
+      "seeAlso": ["out", "modulate", "blend"],
       "syntaxType": "source",
       "returnType": "texture"
     },
     "brightness": {
-      "description": "Adjust brightness",
-      "example": "osc().brightness(amount = 0.4).out()",
+      "description": "Adds the same amount to red, green and blue: positive lifts everything toward white, negative sinks it toward black. Blacks lift too, so pair it with contrast to keep some depth.",
       "params": [
-        { "name": "amount", "default": "0.4", "description": "Amount of brightness adjustment" }
+        {
+          "name": "amount",
+          "default": "0.4",
+          "description": "Added to every channel; 0 changes nothing. -1–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "lift a pattern",
+          "code": "osc(20, 0.1, 1.5)\n  .brightness(0.4)\n  .out()"
+        },
+        {
+          "title": "sink into black",
+          "code": "voronoi(6, 0.3, 0.5)\n  .brightness(-0.3)\n  .contrast(2)\n  .out()"
+        },
+        {
+          "title": "a flash on the beat",
+          "code": "shape(4, 0.4, 0.3)\n  .color(0.3, 0.5, 1)\n  .brightness([0, 0.5, 0, 0.2].fast(2))\n  .out()"
+        },
+        {
+          "title": "brightness with the mouse",
+          "code": "osc(10, 0.1, 1)\n  .kaleid(5)\n  .brightness(() => mouse.y / height - 0.5)\n  .out()"
+        },
+        {
+          "title": "trails that fade out",
+          "code": "src(o0)\n  .scale(1.02)\n  .rotate(0.01)\n  .brightness(-0.02)\n  .layer(osc(30, 0.1, 1.5).mask(shape(3, 0.1, 0.01)))\n  .out()"
+        }
+      ],
+      "seeAlso": ["contrast", "invert", "color"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "contrast": {
-      "description": "Adjust contrast",
-      "example": "osc().contrast(amount = 1.6).out()",
+      "description": "Pushes colours away from middle grey: above 1 darks get darker and lights lighter, below 1 everything flattens toward grey, and below 0 the picture turns inside out around grey.",
       "params": [
-        { "name": "amount", "default": "1.6", "description": "Amount of contrast adjustment" }
+        {
+          "name": "amount",
+          "default": "1.6",
+          "description": "1 leaves it, 0 is flat grey, 2–4 punchy, 8 and up nearly black and white. -2–10"
+        }
       ],
+      "examples": [
+        {
+          "title": "punch up noise",
+          "code": "noise(3, 0.1)\n  .contrast(1.6)\n  .out()"
+        },
+        {
+          "title": "fade toward grey",
+          "code": "osc(30, 0.1, 1.5)\n  .contrast(0.3)\n  .out()"
+        },
+        {
+          "title": "hard edges from a soft glow",
+          "code": "shape(6, 0.3, 0.6)\n  .contrast(8)\n  .out()"
+        },
+        {
+          "title": "swing through zero",
+          "code": "voronoi(6, 0.3, 0.5)\n  .color(1, 0.6, 0.2)\n  .contrast(() => Math.sin(time) * 3)\n  .out()"
+        },
+        {
+          "title": "bold colour fields",
+          "code": "osc(4, 0.1, 2)\n  .modulate(noise(2, 0.1), 0.5)\n  .contrast(2.5)\n  .saturate(1.5)\n  .blend(src(o0), 0.4)\n  .out()"
+        }
+      ],
+      "seeAlso": ["brightness", "thresh", "saturate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "color": {
-      "description": "Adjust RGB color channels",
-      "example": "osc().color(r = 1, g = 1, b = 1, a = 1).out()",
+      "description": "Multiplies red, green, blue and alpha by the amounts given, which tints a picture: color(1, 0, 0) keeps only red. A negative amount inverts that channel first, so color(-1, 1, 1) flips the reds.",
       "params": [
-        { "name": "r", "default": "1", "description": "Red adjustment (0-1)" },
-        { "name": "g", "default": "1", "description": "Green adjustment (0-1)" },
-        { "name": "b", "default": "1", "description": "Blue adjustment (0-1)" },
-        { "name": "a", "default": "1", "description": "Alpha adjustment (0-1)" }
+        {
+          "name": "r",
+          "default": "1",
+          "description": "Red: 0 removes it, 1 keeps it, above 1 boosts it, negative inverts it. -1–2"
+        },
+        {
+          "name": "g",
+          "default": "1",
+          "description": "Green: 0 removes it, 1 keeps it, above 1 boosts it, negative inverts it. -1–2"
+        },
+        {
+          "name": "b",
+          "default": "1",
+          "description": "Blue: 0 removes it, 1 keeps it, above 1 boosts it, negative inverts it. -1–2"
+        },
+        {
+          "name": "a",
+          "default": "1",
+          "description": "Alpha: lower makes it more see-through when layered. 0–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "tint grey stripes",
+          "code": "osc(30, 0.1)\n  .color(1, 0.5, 0.2)\n  .out()"
+        },
+        {
+          "title": "keep only the blues",
+          "code": "osc(20, 0.1, 1.5)\n  .color(0, 0, 1)\n  .out()"
+        },
+        {
+          "title": "a negative channel",
+          "code": "noise(3, 0.1)\n  .color(-1, 0.4, 1)\n  .out()"
+        },
+        {
+          "title": "a tint that drifts",
+          "code": "voronoi(8, 0.3, 0.3)\n  .color(\n    () => Math.sin(time) * 0.5 + 0.5,\n    0.4,\n    () => Math.cos(time * 0.7) * 0.5 + 0.5\n  )\n  .out()"
+        },
+        {
+          "title": "two tints, crossed",
+          "code": "osc(40, 0.05)\n  .color(0.2, 0.6, 1)\n  .diff(osc(40, 0.05).rotate(1.57).color(1, 0.3, 0.6))\n  .modulateScale(noise(2, 0.1), 0.3)\n  .out()"
+        }
+      ],
+      "seeAlso": ["hue", "saturate", "solid"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "colorama": {
-      "description": "Shift HSV values",
-      "example": "osc().colorama(amount = 0.005).out()",
-      "params": [{ "name": "amount", "default": "0.005", "description": "Amount of color shift" }],
+      "description": "Adds the same amount to hue, saturation and brightness, then wraps the colours, so bright areas fold over into new bands. It is far from a gentle hue turn: small amounts already shift a lot, and on feedback it cycles into rainbows.",
+      "params": [
+        {
+          "name": "amount",
+          "default": "0.005",
+          "description": "How far to push: 0.005 is subtle, 0.1–0.5 folds into bands; negative works too. -1–1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a small push",
+          "code": "osc(20, 0.1, 1.2)\n  .colorama()\n  .out()"
+        },
+        {
+          "title": "a glow folded into bands",
+          "code": "shape(40, 0.4, 0.8)\n  .colorama(0.4)\n  .out()"
+        },
+        {
+          "title": "amount with the mouse",
+          "code": "gradient()\n  .colorama(() => mouse.x / width)\n  .out()"
+        },
+        {
+          "title": "cells recoloured on the beat",
+          "code": "voronoi(6, 0.4, 0.4)\n  .colorama([0, 0.2, 0.5].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "rainbow feedback",
+          "code": "src(o0)\n  .colorama(0.01)\n  .scale(1.01)\n  .layer(osc(20, 0.1, 1).mask(shape(4, 0.2, 0.01)))\n  .out()"
+        }
+      ],
+      "seeAlso": ["hue", "shift", "posterize"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "invert": {
-      "description": "Invert colors",
-      "example": "osc().invert(amount = 1).out()",
-      "params": [{ "name": "amount", "default": "1", "description": "Amount of color inversion" }],
+      "description": "Turns the picture into its negative: black becomes white and every colour its opposite. Amounts between 0 and 1 fade toward the negative, passing through flat grey at 0.5.",
+      "params": [
+        {
+          "name": "amount",
+          "default": "1",
+          "description": "1 is the full negative, 0 none, 0.5 flat grey. 0–1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a negative",
+          "code": "osc(20, 0.1, 1.5)\n  .invert()\n  .out()"
+        },
+        {
+          "title": "a black shape on white",
+          "code": "shape(5, 0.4, 0.01)\n  .invert()\n  .out()"
+        },
+        {
+          "title": "flip on the beat",
+          "code": "voronoi(8, 0.3, 0.4)\n  .color(0.2, 0.6, 1)\n  .invert([0, 0, 0, 1].fast(2))\n  .out()"
+        },
+        {
+          "title": "fade through grey",
+          "code": "noise(3, 0.1)\n  .color(1, 0.5, 0.2)\n  .invert(() => Math.sin(time) * 0.5 + 0.5)\n  .out()"
+        },
+        {
+          "title": "cut a hole with an inverted mask",
+          "code": "osc(10, 0.1, 1.5)\n  .mask(shape(40, 0.4, 0.05).invert())\n  .out()"
+        }
+      ],
+      "seeAlso": ["thresh", "luma", "color"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "luma": {
-      "description": "Adjust luma",
-      "example": "osc().luma( threshold = 0.5, tolerance = 0.1 ).out()",
+      "description": "Keeps what is brighter than threshold and makes the rest transparent black, so a picture can be laid over another with layer(). Tolerance softens the cut; thresh makes the same cut but gives plain black and white.",
       "params": [
-        { "name": "threshold", "default": "0.5", "description": "Threshold for luma adjustment" },
-        { "name": "tolerance", "default": "0.1", "description": "Tolerance for luma adjustment" }
+        {
+          "name": "threshold",
+          "default": "0.5",
+          "description": "Brightness below which the picture is cut away: raise it to keep less. 0–1"
+        },
+        {
+          "name": "tolerance",
+          "default": "0.1",
+          "description": "Softness of the cut: 0 is hard and jagged, 0.1–0.3 smooth. 0–0.5"
+        }
       ],
+      "examples": [
+        {
+          "title": "cut away the dark",
+          "code": "osc(10, 0.1, 1.5)\n  .luma(0.5, 0.1)\n  .out()"
+        },
+        {
+          "title": "lay noise over stripes",
+          "code": "osc(30, 0.05, 1)\n  .layer(noise(3, 0.1).luma(0.3, 0.1).color(1, 0.4, 0.8))\n  .out()"
+        },
+        {
+          "title": "a wide tolerance for soft edges",
+          "code": "voronoi(6, 0.3, 0.6)\n  .luma(0.4, 0.3)\n  .color(0.3, 0.8, 1)\n  .out()"
+        },
+        {
+          "title": "a sweeping threshold",
+          "code": "solid(0.1, 0, 0.2)\n  .layer(noise(2, 0.2).luma(() => Math.sin(time) * 0.3 + 0.4, 0.05))\n  .out()"
+        },
+        {
+          "title": "key a camera over a pattern",
+          "code": "s0.initCam()\nosc(8, 0.1, 1.5)\n  .layer(src(s0).luma(0.4, 0.1))\n  .out()"
+        },
+        {
+          "title": "nested copies with feedback",
+          "code": "osc(20, 0.1, 1.2)\n  .kaleid(6)\n  .layer(src(o0).scale(0.9).luma(0.6, 0.2))\n  .out()"
+        }
+      ],
+      "seeAlso": ["thresh", "layer", "mask"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "posterize": {
-      "description": "Posterize colors",
-      "example": "osc().posterize(bins = 3, gamma = 0.6).out()",
+      "description": "Cuts each colour channel into a few flat steps, like a screen print. Bins is how many steps; gamma bends where they fall, with values below 1 putting more of them in the shadows.",
       "params": [
-        { "name": "bins", "default": "3", "description": "Number of bins for posterization" },
-        { "name": "gamma", "default": "0.6", "description": "Gamma correction for posterization" }
+        {
+          "name": "bins",
+          "default": "3",
+          "description": "Steps per channel: 2 is stark, 3–6 a poster, 16 and up nearly smooth. 2–16"
+        },
+        {
+          "name": "gamma",
+          "default": "0.6",
+          "description": "Spacing of the steps: below 1 more in the darks, 1 even, above 1 more in the lights. 0.3–2"
+        }
       ],
+      "examples": [
+        {
+          "title": "poster stripes",
+          "code": "osc(10, 0.1, 1.5)\n  .posterize(3, 0.6)\n  .out()"
+        },
+        {
+          "title": "a gradient in four steps",
+          "code": "gradient(0.5)\n  .posterize(4, 1)\n  .out()"
+        },
+        {
+          "title": "rings from a soft glow",
+          "code": "shape(40, 0.1, 1.2)\n  .posterize(8, 1)\n  .color(1, 0.5, 0.2)\n  .out()"
+        },
+        {
+          "title": "steps on the beat",
+          "code": "voronoi(5, 0.3, 1)\n  .color(1, 0.6, 0.3)\n  .posterize([2, 4, 8].fast(0.5), 0.6)\n  .out()"
+        },
+        {
+          "title": "a screen-printed camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .saturate(1.8)\n  .posterize(4, 0.6)\n  .out()"
+        }
+      ],
+      "seeAlso": ["thresh", "shift", "colorama"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "hue": {
-      "description": "Adjust hue",
-      "example": "osc().hue(amount = 0.4).out()",
-      "params": [{ "name": "amount", "default": "0.4", "description": "Amount of hue adjustment" }],
+      "description": "Turns every colour round the colour wheel, keeping its brightness and saturation. 1 is a full turn, so 0.5 swaps colours for their opposites; greys stay as they are.",
+      "params": [
+        {
+          "name": "hue",
+          "default": "0.4",
+          "description": "How far to turn: 0.5 is halfway round, 1 back where it started. 0–1, and it wraps"
+        }
+      ],
+      "examples": [
+        {
+          "title": "turn the colours",
+          "code": "osc(20, 0.1, 1)\n  .hue(0.4)\n  .out()"
+        },
+        {
+          "title": "a slow trip round the wheel",
+          "code": "voronoi(6, 0.2, 0.5)\n  .mult(osc(6, 0.1, 2))\n  .hue(() => time * 0.1)\n  .out()"
+        },
+        {
+          "title": "a new colour on the beat",
+          "code": "shape(4, 0.5, 0.2)\n  .color(1, 0.3, 0.1)\n  .hue([0, 0.25, 0.5, 0.75].fast(1))\n  .out()"
+        },
+        {
+          "title": "hue with the mouse",
+          "code": "osc(8, 0.1, 1.5)\n  .modulateRotate(noise(2, 0.1), 0.6)\n  .hue(() => mouse.x / width)\n  .out()"
+        },
+        {
+          "title": "trails that walk the wheel",
+          "code": "osc(30, 0.1, 1)\n  .mask(shape(3, 0.2, 0.01))\n  .add(src(o0).scale(1.04).hue(0.05), 0.85)\n  .out()"
+        }
+      ],
+      "seeAlso": ["colorama", "saturate", "color"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "saturate": {
-      "description": "Adjust saturation",
-      "example": "osc().saturate(amount = 2).out()",
+      "description": "Turns colour up or down: 0 is greyscale, 1 leaves it, above 1 colours get louder. It works by mixing away from grey, so negative amounts swap colours for their opposites.",
       "params": [
-        { "name": "amount", "default": "2", "description": "Amount of saturation adjustment" }
+        {
+          "name": "amount",
+          "default": "2",
+          "description": "0 grey, 1 unchanged, 2–4 vivid, negative flips the colours. -2–5"
+        }
       ],
+      "examples": [
+        {
+          "title": "louder colour",
+          "code": "osc(20, 0.1, 0.5)\n  .saturate(2)\n  .out()"
+        },
+        {
+          "title": "greyscale",
+          "code": "osc(10, 0.1, 1.5)\n  .kaleid(4)\n  .saturate(0)\n  .out()"
+        },
+        {
+          "title": "flip to opposite colours",
+          "code": "osc(20, 0.1, 1.5)\n  .saturate(-1)\n  .out()"
+        },
+        {
+          "title": "colour breathing in and out",
+          "code": "gradient(1)\n  .saturate(() => Math.sin(time) * 2 + 1)\n  .out()"
+        },
+        {
+          "title": "colour comes in with the mouse",
+          "code": "noise(3, 0.1)\n  .mult(osc(8, 0.1, 2))\n  .modulate(src(o0), 0.05)\n  .saturate(() => mouse.x / width * 4)\n  .out()"
+        }
+      ],
+      "seeAlso": ["hue", "color", "contrast"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "thresh": {
-      "description": "Threshold colors",
-      "example": "osc().thresh(threshold = 0.5, tolerance = 0.04).out()",
+      "description": "Splits the picture into pure black and white at a brightness level. Unlike luma it keeps no colour and leaves transparency alone; tolerance softens the boundary.",
       "params": [
-        { "name": "threshold", "default": "0.5", "description": "Threshold for thresholding" },
-        { "name": "tolerance", "default": "0.04", "description": "Tolerance for thresholding" }
+        {
+          "name": "threshold",
+          "default": "0.5",
+          "description": "Brightness where black turns to white: raise it for more black. 0–1"
+        },
+        {
+          "name": "tolerance",
+          "default": "0.04",
+          "description": "Softness of the boundary: 0.04 is crisp, 0.2 and up soft. 0–0.5"
+        }
       ],
+      "examples": [
+        {
+          "title": "black and white stripes",
+          "code": "osc(10, 0.1)\n  .thresh(0.5, 0.04)\n  .out()"
+        },
+        {
+          "title": "thin lines from a high threshold",
+          "code": "osc(30, 0.05)\n  .thresh(0.9)\n  .out()"
+        },
+        {
+          "title": "a drifting threshold",
+          "code": "voronoi(6, 0.3, 1)\n  .thresh(() => Math.sin(time) * 0.3 + 0.4)\n  .out()"
+        },
+        {
+          "title": "a hard-edged mask",
+          "code": "osc(20, 0.1, 1.5)\n  .mask(noise(3, 0.2).thresh(0.2))\n  .out()"
+        },
+        {
+          "title": "a stark camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .thresh(0.4, 0.02)\n  .out()"
+        }
+      ],
+      "seeAlso": ["luma", "posterize", "contrast"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "r": {
-      "description": "Redden colors",
-      "example": "osc().r(scale = 1, offset = 0).out()",
+      "description": "Keeps only the red channel, as a grey picture (its alpha becomes that value too). Scale and offset stretch and lift it, which makes r() a quick way to pull a mask or a modulation map out of one colour.",
       "params": [
-        { "name": "scale", "default": "1", "description": "Scale of red adjustment" },
-        { "name": "offset", "default": "0", "description": "Offset of red adjustment" }
+        {
+          "name": "scale",
+          "default": "1",
+          "description": "Multiplies the red: above 1 brighter, negative inverts. -2–4"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "Added after scaling, to lift or sink it. -1–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "the red of a rainbow",
+          "code": "osc(20, 0.1, 1.5)\n  .r()\n  .out()"
+        },
+        {
+          "title": "a steeper ramp",
+          "code": "gradient()\n  .r(2, -0.5)\n  .out()"
+        },
+        {
+          "title": "red as a mask",
+          "code": "noise(3, 0.1)\n  .color(0.3, 0.6, 1)\n  .mask(osc(10, 0.1, 1.5).rotate(0.8).r())\n  .out()"
+        },
+        {
+          "title": "red pulses",
+          "code": "osc(20, 0.1, 1.5)\n  .r(() => 1 + Math.sin(time), 0)\n  .color(1, 0.2, 0.4)\n  .out()"
+        }
+      ],
+      "seeAlso": ["g", "b", "mask"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "g": {
-      "description": "Green colors",
-      "example": "osc().g(scale = 1, offset = 0).out()",
+      "description": "Keeps only the green channel, as a grey picture (its alpha becomes that value too). Scale and offset stretch and lift it, which makes g() a quick way to pull a mask or a modulation map out of one colour.",
       "params": [
-        { "name": "scale", "default": "1", "description": "Scale of green adjustment" },
-        { "name": "offset", "default": "0", "description": "Offset of green adjustment" }
+        {
+          "name": "scale",
+          "default": "1",
+          "description": "Multiplies the green: above 1 brighter, negative inverts. -2–4"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "Added after scaling, to lift or sink it. -1–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "the green of a rainbow",
+          "code": "osc(20, 0.1, 1.5)\n  .g()\n  .out()"
+        },
+        {
+          "title": "flip it with a negative scale",
+          "code": "gradient()\n  .g(-1, 1)\n  .out()"
+        },
+        {
+          "title": "green as a mask",
+          "code": "noise(4, 0.2)\n  .color(1, 0.3, 0.6)\n  .mask(osc(6, 0.1, 2).kaleid(3).g())\n  .out()"
+        },
+        {
+          "title": "green steps on the beat",
+          "code": "osc(15, 0.1, 1.5)\n  .g([1, 2, 0.5].fast(0.5), 0)\n  .color(0.2, 1, 0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["r", "b", "mask"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "b": {
-      "description": "Blue colors",
-      "example": "osc().b(scale = 1, offset = 0).out()",
+      "description": "Keeps only the blue channel, as a grey picture (its alpha becomes that value too). Scale and offset stretch and lift it, which makes b() a quick way to pull a mask or a modulation map out of one colour.",
       "params": [
-        { "name": "scale", "default": "1", "description": "Scale of blue adjustment" },
-        { "name": "offset", "default": "0", "description": "Offset of blue adjustment" }
+        {
+          "name": "scale",
+          "default": "1",
+          "description": "Multiplies the blue: above 1 brighter, negative inverts. -2–4"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "Added after scaling, to lift or sink it. -1–1"
+        }
       ],
+      "examples": [
+        {
+          "title": "the blue of a rainbow",
+          "code": "osc(20, 0.1, 1.5)\n  .b()\n  .out()"
+        },
+        {
+          "title": "squeeze and lift",
+          "code": "osc(20, 0.1, 1.5)\n  .b(0.5, 0.3)\n  .out()"
+        },
+        {
+          "title": "blue drives a warp",
+          "code": "voronoi(5, 0.3, 0.3)\n  .color(0.4, 0.8, 1)\n  .modulate(osc(4, 0.1, 2).b(), 0.2)\n  .out()"
+        },
+        {
+          "title": "contrast with the mouse",
+          "code": "osc(10, 0.1, 1.5)\n  .rotate(0.6)\n  .b(() => mouse.x / width * 3, -0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["r", "g", "modulate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "kaleid": {
-      "description": "Kaleidoscope effect",
-      "example": "osc().kaleid(nSides = 4).out()",
+      "description": "Kaleidoscope: folds the picture around its centre into nSides mirrored slices. Whole numbers give clean symmetry; anything else leaves a seam. The slices read from one corner of the source, so scroll or rotate the source first to change what gets folded.",
       "params": [
-        { "name": "nSides", "default": "4", "description": "Number of sides/reflections" }
+        {
+          "name": "nSides",
+          "default": "4",
+          "description": "How many mirrored slices: 3 to 12 for clear shapes, 20 or more for fine lace"
+        }
       ],
+      "examples": [
+        {
+          "title": "mirror a pattern",
+          "code": "osc(20, 0.1, 1.2)\n  .kaleid(4)\n  .out()"
+        },
+        {
+          "title": "more sides, finer centre",
+          "code": "osc(30, 0.05, 1)\n  .rotate(0, 0.1)\n  .kaleid(16)\n  .out()"
+        },
+        {
+          "title": "an odd number of slices",
+          "code": "osc(30, 0.05, 1.5)\n  .rotate(0.4)\n  .kaleid(5)\n  .out()"
+        },
+        {
+          "title": "side count on the beat",
+          "code": "noise(3, 0.2)\n  .kaleid([3, 4, 6, 8].fast(0.5))\n  .colorama(0.2)\n  .out()"
+        },
+        {
+          "title": "fold a camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .kaleid(6)\n  .out()"
+        },
+        {
+          "title": "a mandala",
+          "code": "voronoi(8, 0.3, 0.2)\n  .mult(osc(10, 0.1, 2))\n  .modulateRotate(osc(2), 0.4)\n  .kaleid(8)\n  .scale(0.8)\n  .out()"
+        }
+      ],
+      "seeAlso": ["modulateKaleid", "rotate", "repeat"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "pixelate": {
-      "description": "Pixelate the image",
-      "example": "osc().pixelate(pixelX = 20, pixelY = 20).out()",
+      "description": "Breaks the picture into flat blocks, each one the colour at its centre. pixelX and pixelY count the blocks across and down, so higher numbers mean smaller blocks and a sharper picture.",
       "params": [
-        { "name": "pixelX", "default": "20", "description": "Number of horizontal pixels" },
-        { "name": "pixelY", "default": "20", "description": "Number of vertical pixels" }
+        {
+          "name": "pixelX",
+          "default": "20",
+          "description": "Blocks across: 4 is chunky, 200 is nearly smooth"
+        },
+        {
+          "name": "pixelY",
+          "default": "20",
+          "description": "Blocks down: set it apart from pixelX for bars and stripes"
+        }
       ],
+      "examples": [
+        {
+          "title": "chunky blocks",
+          "code": "osc(8, 0.1, 1.4)\n  .rotate(0.4)\n  .pixelate(12, 12)\n  .out()"
+        },
+        {
+          "title": "many columns, few rows",
+          "code": "noise(2, 0.2)\n  .color(1, 0.4, 0.8)\n  .pixelate(80, 5)\n  .out()"
+        },
+        {
+          "title": "resolution that steps",
+          "code": "voronoi(5, 0.3)\n  .colorama(0.4)\n  .pixelate([4, 8, 16, 64].fast(0.5), [4, 8, 16, 64].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "the mouse sets the grain",
+          "code": "shape(5, 0.5, 0.2)\n  .mult(osc(12, 0.1, 2))\n  .pixelate(() => 4 + mouse.x / width * 120, 40)\n  .out()"
+        },
+        {
+          "title": "pixel-art camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .pixelate(64, 36)\n  .posterize(4, 0.6)\n  .out()"
+        },
+        {
+          "title": "blocky melting feedback",
+          "code": "src(o0)\n  .scale(1.01)\n  .pixelate(60, 34)\n  .blend(osc(6, 0.1, 1.5).kaleid(3), 0.1)\n  .out()"
+        }
+      ],
+      "seeAlso": ["posterize", "repeat", "scale"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "repeat": {
-      "description": "Repeat image in a grid",
-      "example": "osc().repeat(repeatX = 3, repeatY = 3, offsetX = 0, offsetY = 0).out()",
+      "description": "Tiles the picture into a grid of repeatX by repeatY copies, each squeezed to fit its cell. The offsets push every other row (offsetX) or column (offsetY) along, for brick and checker layouts; 0.5 is half a tile.",
       "params": [
-        { "name": "repeatX", "default": "3", "description": "Number of horizontal repetitions" },
-        { "name": "repeatY", "default": "3", "description": "Number of vertical repetitions" },
-        { "name": "offsetX", "default": "0", "description": "X offset for repetition" },
-        { "name": "offsetY", "default": "0", "description": "Y offset for repetition" }
+        {
+          "name": "repeatX",
+          "default": "3",
+          "description": "Copies across: 2 to 10; fractions leave a cut tile at the edge"
+        },
+        {
+          "name": "repeatY",
+          "default": "3",
+          "description": "Copies down: 2 to 10; fractions leave a cut tile at the edge"
+        },
+        {
+          "name": "offsetX",
+          "default": "0",
+          "description": "Shifts every other row sideways, in tiles: 0.5 for bricks, 0 to 1"
+        },
+        {
+          "name": "offsetY",
+          "default": "0",
+          "description": "Shifts every other column up or down, in tiles: 0 to 1"
+        }
       ],
+      "examples": [
+        {
+          "title": "a grid of hexagons",
+          "code": "shape(6, 0.5, 0.01)\n  .color(1, 0.6, 0.2)\n  .repeat(6, 4)\n  .out()"
+        },
+        {
+          "title": "a brick wall",
+          "code": "shape(4, 0.8, 0.01)\n  .color(0.9, 0.3, 0.2)\n  .repeat(6, 10, 0.5, 0)\n  .out()"
+        },
+        {
+          "title": "rows that slide past each other",
+          "code": "osc(30, 0.1, 1.2)\n  .kaleid(4)\n  .repeat(4, 4, ({ time }) => time * 0.2, 0)\n  .out()"
+        },
+        {
+          "title": "a grid that breathes",
+          "code": "voronoi(4, 0.4)\n  .colorama(0.3)\n  .repeat(() => 2.5 + Math.sin(time * 0.5) * 1.5, 3)\n  .out()"
+        },
+        {
+          "title": "tiles inside tiles",
+          "code": "shape(4, 0.5, 0.01)\n  .color(0.2, 0.6, 1)\n  .diff(src(o0).repeat(2, 2).rotate(0.1, 0.05))\n  .out()"
+        },
+        {
+          "title": "a woven floor",
+          "code": "osc(40, 0.05, 1.5)\n  .kaleid(6)\n  .repeat(3, 3, 0.5, 0.5)\n  .modulateRotate(noise(1.5, 0.1), 0.5)\n  .mult(shape(4, 0.9, 0.3).repeat(3, 3, 0.5, 0.5))\n  .out()"
+        }
+      ],
+      "seeAlso": ["modulateRepeat", "repeatX", "repeatY", "kaleid"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "repeatX": {
-      "description": "Repeat image horizontally",
-      "example": "osc().repeatX(repeatX = 3, offsetX = 0).out()",
+      "description": "Repeats the picture side by side reps times, squeezing each copy narrower. offset slides every other column up or down, as a fraction of the height.",
       "params": [
-        { "name": "repeatX", "default": "3", "description": "Number of horizontal repetitions" },
-        { "name": "offsetX", "default": "0", "description": "X offset for repetition" }
+        {
+          "name": "reps",
+          "default": "3",
+          "description": "Copies across: 2 to 10; fractions cut the last one short"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "Moves alternate columns up or down: 0.5 is half the screen, 0 to 1"
+        }
       ],
+      "examples": [
+        {
+          "title": "a row of shapes",
+          "code": "shape(5, 0.4, 0.02)\n  .color(0.4, 1, 0.7)\n  .repeatX(5)\n  .out()"
+        },
+        {
+          "title": "staggered columns",
+          "code": "shape(4, 0.3, 0.01)\n  .repeatY(4)\n  .repeatX(8, 0.5)\n  .out()"
+        },
+        {
+          "title": "columns that bob up and down",
+          "code": "osc(20, 0.1, 1)\n  .rotate(1.57)\n  .repeatX(6, () => Math.sin(time) * 0.5)\n  .out()"
+        },
+        {
+          "title": "copies double on the beat",
+          "code": "noise(3, 0.1)\n  .color(0.9, 0.5, 1)\n  .repeatX([1, 2, 4, 8].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "a scrolling equaliser",
+          "code": "gradient(0.2)\n  .mult(shape(4, 0.9, 0.01).scrollY(() => Math.sin(time) * 0.4))\n  .repeatX(12, 0.3)\n  .modulateScrollY(osc(3, 0.2), 0.3)\n  .out()"
+        }
+      ],
+      "seeAlso": ["repeat", "repeatY", "modulateRepeatX"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "repeatY": {
-      "description": "Repeat image vertically",
-      "example": "osc().repeatY(repeatY = 3, offsetY = 0).out()",
+      "description": "Stacks the picture reps times from top to bottom, squeezing each copy flatter. offset slides every other row sideways, as a fraction of the width.",
       "params": [
-        { "name": "repeatY", "default": "3", "description": "Number of vertical repetitions" },
-        { "name": "offsetY", "default": "0", "description": "Y offset for repetition" }
+        {
+          "name": "reps",
+          "default": "3",
+          "description": "Copies down: 2 to 10; fractions cut the last one short"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "Moves alternate rows sideways: 0.5 is half the screen, 0 to 1"
+        }
       ],
+      "examples": [
+        {
+          "title": "a stack of bands",
+          "code": "osc(10, 0.1, 1.5)\n  .repeatY(4)\n  .out()"
+        },
+        {
+          "title": "shapes on shifted shelves",
+          "code": "shape(3, 0.4, 0.01)\n  .repeatX(6)\n  .repeatY(5, 0.5)\n  .out()"
+        },
+        {
+          "title": "rows that sway",
+          "code": "voronoi(6, 0.2)\n  .color(1, 0.7, 0.3)\n  .repeatY(8, () => Math.sin(time * 2) * 0.1)\n  .out()"
+        },
+        {
+          "title": "mouse sets the row count",
+          "code": "gradient(0.5)\n  .repeatY(() => 1 + mouse.x / width * 12)\n  .out()"
+        },
+        {
+          "title": "a glitch scanline wall",
+          "code": "noise(4, 0.3)\n  .thresh(0.4)\n  .mult(osc(30, 0.05, 2))\n  .repeatY(16, [0, 0.1, 0.3, 0.05].fast(2))\n  .scrollX(0, 0.05)\n  .out()"
+        }
+      ],
+      "seeAlso": ["repeat", "repeatX", "modulateRepeatY"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "rotate": {
-      "description": "Rotate image",
-      "example": "osc().rotate(angle = 10, speed = 0).out()",
+      "description": "Turns the picture around its centre. angle is a fixed turn in radians (3.14 is half a turn, so the default 10 is about one and a half turns); speed keeps it spinning, in radians per second.",
       "params": [
-        { "name": "angle", "default": "10", "description": "Angle of rotation" },
-        { "name": "speed", "default": "0", "description": "Speed of rotation" }
+        {
+          "name": "angle",
+          "default": "10",
+          "description": "Fixed turn in radians: 0 to 6.28 is a full circle"
+        },
+        {
+          "name": "speed",
+          "default": "0",
+          "description": "Spin per second in radians: 0.1 to 1 is calm, negative spins the other way"
+        }
       ],
+      "examples": [
+        {
+          "title": "tilt stripes on the diagonal",
+          "code": "osc(30, 0, 1)\n  .rotate(0.785)\n  .out()"
+        },
+        {
+          "title": "a steady spin",
+          "code": "shape(3, 0.4, 0.01)\n  .color(1, 0.3, 0.5)\n  .rotate(0, 0.5)\n  .out()"
+        },
+        {
+          "title": "swing back and forth",
+          "code": "osc(20, 0.1, 1.5)\n  .kaleid(4)\n  .rotate(() => Math.sin(time) * 0.5)\n  .out()"
+        },
+        {
+          "title": "turn it with the mouse",
+          "code": "voronoi(6, 0.2)\n  .colorama(0.3)\n  .rotate(() => mouse.x / width * Math.PI * 2)\n  .out()"
+        },
+        {
+          "title": "a spiral of trails",
+          "code": "shape(4, 0.15, 0.01)\n  .scrollX(0.25)\n  .color(1, 0.4, 0.8)\n  .add(src(o0).rotate(0.08).scale(0.97), 0.92)\n  .out()"
+        },
+        {
+          "title": "counter-rotating rings",
+          "code": "shape(60, 0.6, 0.01)\n  .diff(shape(60, 0.45, 0.01))\n  .mult(osc(40, 0.1, 1).rotate(0, 0.3))\n  .add(osc(40, 0.1, 2).rotate(0, -0.4).mask(shape(60, 0.4, 0.01)))\n  .rotate(0, 0.1)\n  .out()"
+        }
+      ],
+      "seeAlso": ["modulateRotate", "kaleid", "scale"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "scale": {
-      "description": "Scale image",
-      "example": "osc().scale( amount = 1.5, xMult = 1, yMult = 1, offsetX = 0.5, offsetY = 0.5 ).out()",
+      "description": "Zooms the picture around a point: above 1 zooms in, below 1 zooms out, negative flips it. xMult and yMult stretch one way; offsetX and offsetY move the point it zooms around. Patterns carry on past the edge; a camera or output smears its border.",
       "params": [
-        { "name": "amount", "default": "1.5", "description": "Scale amount" },
-        { "name": "xMult", "default": "1", "description": "X scale multiplier" },
-        { "name": "yMult", "default": "1", "description": "Y scale multiplier" },
-        { "name": "offsetX", "default": "0.5", "description": "X offset for scaling" },
-        { "name": "offsetY", "default": "0.5", "description": "Y offset for scaling" }
+        {
+          "name": "amount",
+          "default": "1.5",
+          "description": "Zoom: 2 is twice as big, 0.5 half size, -1 upside down"
+        },
+        {
+          "name": "xMult",
+          "default": "1",
+          "description": "Extra zoom across: above 1 stretches wider, below 1 squeezes"
+        },
+        {
+          "name": "yMult",
+          "default": "1",
+          "description": "Extra zoom up and down: above 1 stretches taller, below 1 squeezes"
+        },
+        {
+          "name": "offsetX",
+          "default": "0.5",
+          "description": "Where it zooms from across: 0 is one edge, 1 the other"
+        },
+        {
+          "name": "offsetY",
+          "default": "0.5",
+          "description": "Where it zooms from up and down: 0 is one edge, 1 the other"
+        }
       ],
+      "examples": [
+        {
+          "title": "zoom in and out",
+          "code": "osc(20, 0.1, 1.2)\n  .kaleid(5)\n  .scale(0.5)\n  .out()"
+        },
+        {
+          "title": "keep shapes square on wide screens",
+          "code": "shape(4, 0.4, 0.01)\n  .color(0.4, 0.8, 1)\n  .scale(1, () => height / width, 1)\n  .out()"
+        },
+        {
+          "title": "a zoom that breathes",
+          "code": "voronoi(5, 0.3)\n  .colorama(0.5)\n  .scale(() => 1.5 + Math.sin(time) * 0.5)\n  .out()"
+        },
+        {
+          "title": "pan while zoomed in",
+          "code": "noise(3, 0.1)\n  .color(1, 0.5, 0.3)\n  .scale(3, 1, 1, () => 0.5 + Math.sin(time * 0.3) * 0.4, 0.5)\n  .out()"
+        },
+        {
+          "title": "a zoom tunnel",
+          "code": "src(o0)\n  .scale(1.04)\n  .rotate(0.02)\n  .layer(osc(10, 0.1, 1.5).mask(shape(4, 0.2, 0.01)))\n  .out()"
+        },
+        {
+          "title": "a mirrored pulse",
+          "code": "osc(15, 0.05, 2)\n  .mult(shape(30, 0.3, 0.4))\n  .modulate(noise(2, 0.2), 0.1)\n  .scale([1, 1.5, 2.5, 1.2].fast(1), 1, -1)\n  .add(src(o0).scale(0.98), 0.6)\n  .out()"
+        }
+      ],
+      "seeAlso": ["modulateScale", "rotate", "repeat"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "scroll": {
-      "description": "Scroll image",
-      "example": "osc().scroll( scrollX = 0.5, scrollY = 0.5, speedX = 0, speedY = 0 ).out()",
+      "description": "Slides the picture, wrapping what leaves one edge back in at the other. scrollX and scrollY move it once, as a fraction of the screen; speedX and speedY keep it moving, in screens per second. Both offsets default to 0.5, so scroll() alone moves it half a screen.",
       "params": [
-        { "name": "scrollX", "default": "0.5", "description": "X scroll amount" },
-        { "name": "scrollY", "default": "0.5", "description": "Y scroll amount" },
-        { "name": "speedX", "default": "0", "description": "X scroll speed" },
-        { "name": "speedY", "default": "0", "description": "Y scroll speed" }
+        {
+          "name": "scrollX",
+          "default": "0.5",
+          "description": "Shift across, 0 to 1 (1 is a full screen, back where it began)"
+        },
+        {
+          "name": "scrollY",
+          "default": "0.5",
+          "description": "Shift up and down, 0 to 1"
+        },
+        {
+          "name": "speedX",
+          "default": "0",
+          "description": "Keeps moving across, in screens per second: 0.02 to 0.5"
+        },
+        {
+          "name": "speedY",
+          "default": "0",
+          "description": "Keeps moving up and down, in screens per second: 0.02 to 0.5"
+        }
       ],
+      "examples": [
+        {
+          "title": "move a shape off centre",
+          "code": "shape(4, 0.3, 0.01)\n  .color(1, 0.8, 0.2)\n  .scroll(0.25, 0.1)\n  .out()"
+        },
+        {
+          "title": "drift diagonally",
+          "code": "shape(6, 0.3, 0.02)\n  .repeat(4, 3)\n  .scroll(0, 0, 0.1, 0.05)\n  .out()"
+        },
+        {
+          "title": "a figure-eight wander",
+          "code": "shape(30, 0.2, 0.2)\n  .mult(osc(10, 0.1, 1.5))\n  .scroll(() => Math.sin(time) * 0.3, () => Math.sin(time * 2) * 0.15)\n  .out()"
+        },
+        {
+          "title": "jump on the beat",
+          "code": "voronoi(5, 0.2)\n  .colorama(0.3)\n  .scroll([0, 0.25, 0.5, 0.75].fast(1), [0, 0.5].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "smoke rising from a trail",
+          "code": "shape(3, 0.1, 0.01)\n  .color(0.4, 0.9, 1)\n  .scroll(() => Math.sin(time) * 0.3, 0.3)\n  .add(src(o0).scroll(0, -0.004), 0.95)\n  .out()"
+        },
+        {
+          "title": "a drifting landscape",
+          "code": "noise(2, 0.1)\n  .thresh(0.5, 0.2)\n  .mult(gradient(0.2))\n  .scroll(0, 0, 0.05, 0)\n  .modulate(osc(3, 0.1), 0.05)\n  .out()"
+        }
+      ],
+      "seeAlso": ["scrollX", "scrollY", "modulateScrollX"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "scrollX": {
-      "description": "Scroll image horizontally",
-      "example": "osc().scrollX( scrollX = 0.5, speedX = 0 ).out()",
+      "description": "Slides the picture sideways, wrapping it around the edges. scrollX shifts it once, as a fraction of the width; speed keeps it moving, in screens per second. The default 0.5 moves it half a screen.",
       "params": [
-        { "name": "scrollX", "default": "0.5", "description": "X scroll amount" },
-        { "name": "speedX", "default": "0", "description": "X scroll speed" }
+        {
+          "name": "scrollX",
+          "default": "0.5",
+          "description": "Shift across, 0 to 1 (1 is a full screen, back where it began)"
+        },
+        {
+          "name": "speed",
+          "default": "0",
+          "description": "Keeps moving across, in screens per second: 0.02 to 0.5, negative the other way"
+        }
       ],
+      "examples": [
+        {
+          "title": "shift sideways",
+          "code": "shape(4, 0.4, 0.01)\n  .color(1, 0.4, 0.4)\n  .scrollX(0.25)\n  .out()"
+        },
+        {
+          "title": "an endless conveyor",
+          "code": "shape(4, 0.3, 0.01)\n  .repeat(5, 2)\n  .scrollX(0, 0.1)\n  .out()"
+        },
+        {
+          "title": "a sideways wobble",
+          "code": "osc(10, 0, 1.5)\n  .rotate(0.3)\n  .scrollX(() => Math.sin(time * 3) * 0.05)\n  .out()"
+        },
+        {
+          "title": "glitch jumps on the beat",
+          "code": "voronoi(8, 0.2)\n  .colorama(0.6)\n  .scrollX([0, 0.1, 0.4, 0.05].fast(2))\n  .out()"
+        },
+        {
+          "title": "a horizontal smear",
+          "code": "shape(50, 0.1, 0.05)\n  .color(1, 0.6, 0.2)\n  .scrollY(() => Math.sin(time) * 0.3)\n  .add(src(o0).scrollX(0.003), 0.96)\n  .out()"
+        }
+      ],
+      "seeAlso": ["scroll", "scrollY", "modulateScrollX"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "scrollY": {
-      "description": "Scroll image vertically",
-      "example": "osc().scrollY( scrollY = 0.5, speedY = 0 ).out()",
+      "description": "Slides the picture up or down, wrapping it around the edges. scrollY shifts it once, as a fraction of the height; speed keeps it moving, in screens per second. The default 0.5 moves it half a screen.",
       "params": [
-        { "name": "scrollY", "default": "0.5", "description": "Y scroll amount" },
-        { "name": "speedY", "default": "0", "description": "Y scroll speed" }
+        {
+          "name": "scrollY",
+          "default": "0.5",
+          "description": "Shift up and down, 0 to 1 (1 is a full screen, back where it began)"
+        },
+        {
+          "name": "speed",
+          "default": "0",
+          "description": "Keeps moving, in screens per second: 0.02 to 0.5, negative the other way"
+        }
       ],
+      "examples": [
+        {
+          "title": "shift a shape up",
+          "code": "shape(3, 0.3, 0.01)\n  .color(0.5, 1, 0.6)\n  .scrollY(0.2)\n  .out()"
+        },
+        {
+          "title": "falling stripes",
+          "code": "osc(30, 0, 1.2)\n  .rotate(1.57)\n  .repeatX(3, 0.5)\n  .scrollY(0, 0.2)\n  .out()"
+        },
+        {
+          "title": "a bouncing ball",
+          "code": "shape(40, 0.15, 0.02)\n  .color(1, 0.8, 0.3)\n  .scrollY(() => Math.abs(Math.sin(time * 2)) * 0.4 - 0.2)\n  .out()"
+        },
+        {
+          "title": "a waterfall of feedback",
+          "code": "noise(5, 0.2)\n  .thresh(0.7, 0.05)\n  .color(0.3, 0.6, 1)\n  .add(src(o0).scrollY(0.01), 0.9)\n  .out()"
+        },
+        {
+          "title": "a vertical scanner",
+          "code": "gradient(0.3)\n  .mult(shape(4, 2, 0.01).scale(1, 1, 0.05).scrollY(0, 0.25))\n  .add(src(o0).scale(1.005), 0.85)\n  .out()"
+        }
+      ],
+      "seeAlso": ["scroll", "scrollX", "modulateScrollY"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "add": {
-      "description": "Add textures",
-      "example": "osc().add(texture, amount = 1).out()",
+      "description": "Adds the texture's colours to the picture, so everything gets brighter and light parts clip to white. amount scales how much of the texture is added: 1 is all of it, 0 none, negative takes it away.",
       "params": [
-        { "name": "texture", "description": "Texture to add" },
-        { "name": "amount", "default": "1", "description": "Amount to add" }
+        {
+          "name": "texture",
+          "description": "The picture to add: a source, a chain or an output such as src(o0)"
+        },
+        {
+          "name": "amount",
+          "default": "1",
+          "description": "How much is added: 0 to 1, up to 2 for glare, negative to darken"
+        }
       ],
+      "examples": [
+        {
+          "title": "plaid from two stripes",
+          "code": "osc(20, 0.05, 0)\n  .color(0.8, 0.2, 0.4)\n  .add(osc(30, -0.05, 0).rotate(1.57).color(0.1, 0.3, 0.8))\n  .out()"
+        },
+        {
+          "title": "a faint overlay",
+          "code": "gradient(0.3)\n  .add(voronoi(10, 0.3), 0.3)\n  .out()"
+        },
+        {
+          "title": "pulse a shape in and out",
+          "code": "osc(10, 0.1, 1.2)\n  .add(shape(6, 0.4, 0.05), () => Math.sin(time * 2) * 0.5 + 0.5)\n  .out()"
+        },
+        {
+          "title": "light trails",
+          "code": "shape(30, 0.05, 0.02)\n  .color(0.2, 0.6, 1)\n  .scroll(() => Math.sin(time * 1.3) * 0.3, () => Math.cos(time) * 0.3)\n  .add(src(o0).scale(0.99), 0.92)\n  .out()"
+        },
+        {
+          "title": "glowing neon lattice",
+          "code": "osc(60, 0.02, 0)\n  .thresh(0.8, 0.05)\n  .color(1, 0.2, 0.6)\n  .add(osc(60, -0.02, 0).thresh(0.8, 0.05).rotate(1.57).color(0.2, 0.8, 1))\n  .modulate(noise(1.5, 0.1), 0.1)\n  .add(src(o0).scale(1.01).brightness(-0.05), 0.7)\n  .out()"
+        }
+      ],
+      "seeAlso": ["sub", "blend", "layer"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "blend": {
-      "description": "Blend textures",
-      "example": "osc().blend(texture, amount = 0.5).out()",
+      "description": "Crossfades between the picture and the texture: amount 0 is only the picture, 1 only the texture, 0.5 half of each. With src(o0) as the texture it leaves trails, longer the higher the amount.",
       "params": [
-        { "name": "texture", "description": "Texture to blend" },
-        { "name": "amount", "default": "0.5", "description": "Amount to blend" }
+        {
+          "name": "texture",
+          "description": "The picture to fade towards: a source, a chain or an output such as src(o0)"
+        },
+        {
+          "name": "amount",
+          "default": "0.5",
+          "description": "How much of the texture: 0 to 1; 0.8 to 0.98 for trails with src(o0)"
+        }
       ],
+      "examples": [
+        {
+          "title": "half and half",
+          "code": "osc(10, 0.1, 1.2)\n  .blend(voronoi(8, 0.3))\n  .out()"
+        },
+        {
+          "title": "a hint of texture",
+          "code": "shape(5, 0.5, 0.01)\n  .color(1, 0.6, 0.2)\n  .blend(noise(10, 0.2), 0.2)\n  .out()"
+        },
+        {
+          "title": "crossfade back and forth",
+          "code": "osc(20, 0.1, 0.5)\n  .kaleid(4)\n  .blend(gradient(0.5).rotate(0, 0.2), () => Math.sin(time) * 0.5 + 0.5)\n  .out()"
+        },
+        {
+          "title": "trails from the last frame",
+          "code": "shape(4, 0.1, 0.01)\n  .color(0.4, 1, 0.8)\n  .scroll(() => Math.sin(time) * 0.4, () => Math.sin(time * 1.7) * 0.3)\n  .blend(src(o0), 0.9)\n  .out()"
+        },
+        {
+          "title": "fade between two outputs",
+          "code": "osc(30, 0.1, 1.5).kaleid(6).out(o1)\nvoronoi(5, 0.3).colorama(0.4).out(o2)\nsrc(o1)\n  .blend(src(o2), () => mouse.x / width)\n  .out(o0)"
+        },
+        {
+          "title": "a dreamy kaleidoscope wash",
+          "code": "osc(8, 0.1, 1.5)\n  .modulate(noise(2, 0.1), 0.3)\n  .kaleid(7)\n  .blend(src(o0).scale(1.02).rotate(0.01), 0.85)\n  .out()"
+        }
+      ],
+      "seeAlso": ["add", "layer", "mult"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "diff": {
-      "description": "Return absolute difference between textures",
-      "example": "osc().diff(texture).out()",
-      "params": [{ "name": "texture", "description": "Texture to diff with" }],
+      "description": "Shows the difference between the picture and the texture, channel by channel. Where they match it goes black, black leaves the other one as it is and white turns it into its negative, so it works like a moving invert.",
+      "params": [
+        {
+          "name": "texture",
+          "description": "The picture to compare with: a source, a chain or an output"
+        }
+      ],
+      "examples": [
+        {
+          "title": "invert inside a shape",
+          "code": "osc(10, 0.1, 1.2)\n  .diff(shape(4, 0.4, 0.01))\n  .out()"
+        },
+        {
+          "title": "moire from two stripe sets",
+          "code": "osc(40, 0.02, 0)\n  .diff(osc(40, -0.02, 0).rotate(0.1))\n  .out()"
+        },
+        {
+          "title": "overlapping circles",
+          "code": "shape(60, 0.4, 0.01)\n  .scrollX(() => Math.sin(time) * 0.15)\n  .diff(shape(60, 0.4, 0.01).scrollX(() => -Math.sin(time) * 0.15))\n  .color(1, 0.5, 0.8)\n  .out()"
+        },
+        {
+          "title": "a grid against a pattern",
+          "code": "osc(30, 0.05, 0).thresh(0.5).repeatX(2).out(o1)\nvoronoi(6, 0.3)\n  .colorama(0.4)\n  .diff(src(o1))\n  .out(o0)"
+        },
+        {
+          "title": "a spinning op-art target",
+          "code": "shape(80, 0.6, 0.01)\n  .diff(shape(80, 0.45, 0.01))\n  .diff(shape(80, 0.3, 0.01))\n  .diff(osc(30, 0.1, 0).rotate(0, 0.2))\n  .diff(osc(30, 0.1, 0).rotate(0, -0.3).kaleid(4))\n  .color(0.9, 0.9, 1)\n  .out()"
+        }
+      ],
+      "seeAlso": ["sub", "invert", "mult"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "layer": {
-      "description": "Layer textures",
-      "example": "osc().layer( texture ).out()",
-      "params": [{ "name": "texture", "description": "Texture to layer" }],
+      "description": "Puts the texture on top of the picture, using the texture's alpha: where it is opaque it covers, where it is transparent the picture shows. Sources are fully opaque, so give the texture alpha first with luma() or mask().",
+      "params": [
+        {
+          "name": "texture",
+          "description": "What goes on top; give it alpha with luma() or mask(), or it covers everything"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a shape on top of a pattern",
+          "code": "osc(10, 0.1, 1.2)\n  .layer(shape(4, 0.4, 0.01).luma().color(1, 0.3, 0.6))\n  .out()"
+        },
+        {
+          "title": "a pattern inside a window",
+          "code": "gradient(0.5)\n  .layer(voronoi(10, 0.4).colorama(0.4).mask(shape(60, 0.3, 0.02)))\n  .out()"
+        },
+        {
+          "title": "bright bits only",
+          "code": "osc(20, 0.1, 0.5)\n  .kaleid(4)\n  .layer(noise(3, 0.1).luma(() => Math.sin(time) * 0.2 + 0.5, 0.05).color(1, 0.9, 0.3))\n  .out()"
+        },
+        {
+          "title": "a camera in a circle",
+          "code": "s0.initCam()\nvoronoi(5, 0.2)\n  .colorama(0.3)\n  .layer(src(s0).mask(shape(60, 0.4, 0.02)))\n  .out()"
+        },
+        {
+          "title": "stacked layers",
+          "code": "solid(0.05, 0, 0.1)\n  .layer(osc(10, 0.1, 1).mask(shape(4, 0.7, 0.01)))\n  .layer(osc(20, -0.1, 2).mask(shape(4, 0.45, 0.01).rotate(0, 0.3)))\n  .layer(osc(30, 0.1, 3).mask(shape(4, 0.2, 0.01).rotate(0, -0.6)))\n  .out()"
+        },
+        {
+          "title": "shapes riding a zoom",
+          "code": "src(o0)\n  .scale(0.98)\n  .rotate(0.01)\n  .layer(shape(3, 0.25, 0.01).luma().color(0.3, 1, 0.8).scroll(() => Math.sin(time) * 0.3, 0))\n  .out()"
+        }
+      ],
+      "seeAlso": ["mask", "luma", "blend"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "mask": {
-      "description": "Use one texture as alpha mask for another",
-      "example": "osc().mask(texture).out()",
-      "params": [{ "name": "texture", "description": "Texture to use as mask" }],
+      "description": "Keeps the picture only where the texture is bright: the texture's brightness becomes the picture's alpha and dims its colours, so black areas turn transparent. Place the result over something else with layer.",
+      "params": [
+        {
+          "name": "texture",
+          "description": "The mask: white shows the picture, black hides it, grey shows it dimmed"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a pattern through a shape",
+          "code": "osc(10, 0.1, 1.2)\n  .mask(shape(4, 0.5, 0.01))\n  .out()"
+        },
+        {
+          "title": "a soft mask from noise",
+          "code": "voronoi(8, 0.3)\n  .colorama(0.5)\n  .mask(noise(3, 0.1))\n  .out()"
+        },
+        {
+          "title": "sliding slats",
+          "code": "gradient(0.4)\n  .mask(osc(20, 0.1, 0).thresh(0.5).rotate(1.57))\n  .out()"
+        },
+        {
+          "title": "a window that opens on the beat",
+          "code": "noise(4, 0.2)\n  .color(1, 0.5, 0.2)\n  .mask(shape(50, [0.1, 0.3, 0.6, 0.3].fast(1), 0.05))\n  .out()"
+        },
+        {
+          "title": "a camera in a frame",
+          "code": "s0.initCam()\nsrc(s0)\n  .saturate(0.5)\n  .mask(shape(4, 0.8, 0.2))\n  .out()"
+        },
+        {
+          "title": "a stencil over a moving ground",
+          "code": "osc(30, 0.05, 1.5)\n  .kaleid(5)\n  .layer(noise(2, 0.1).colorama(0.5).mask(shape(6, 0.5, 0.01).repeat(3, 2).scroll(0, 0, 0.05)))\n  .out()"
+        }
+      ],
+      "seeAlso": ["layer", "luma", "mult"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "mult": {
-      "description": "Multiply textures",
-      "example": "osc().mult(texture, amount = 1).out()",
+      "description": "Multiplies the picture by the texture: white in the texture leaves the picture as it is, black blacks it out, colours tint it. amount fades between the plain picture (0) and the full product (1).",
       "params": [
-        { "name": "texture", "description": "Texture to multiply with" },
-        { "name": "amount", "default": "1", "description": "Amount to multiply" }
+        {
+          "name": "texture",
+          "description": "What to multiply by: a source, a chain or an output"
+        },
+        {
+          "name": "amount",
+          "default": "1",
+          "description": "How strong: 0 leaves the picture alone, 1 is the full product"
+        }
       ],
+      "examples": [
+        {
+          "title": "fill a shape with colour",
+          "code": "shape(4, 0.5, 0.01)\n  .mult(osc(10, 0.1, 1.2))\n  .out()"
+        },
+        {
+          "title": "cut a pattern into stripes",
+          "code": "voronoi(6, 0.3)\n  .colorama(0.4)\n  .mult(osc(40, 0.05, 0).thresh(0.5))\n  .out()"
+        },
+        {
+          "title": "half strength shadow",
+          "code": "gradient(0.4)\n  .mult(noise(4, 0.2), 0.6)\n  .out()"
+        },
+        {
+          "title": "a spotlight that follows the mouse",
+          "code": "osc(20, 0.05, 1.5)\n  .kaleid(6)\n  .mult(shape(50, 0.3, 0.3).scrollX(() => 0.5 - mouse.x / width))\n  .out()"
+        },
+        {
+          "title": "tint a camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .mult(osc(5, 0.1, 1.5).rotate(0.5))\n  .out()"
+        },
+        {
+          "title": "a flickering grid of lights",
+          "code": "shape(30, 0.3, 0.3)\n  .repeat(8, 5)\n  .mult(noise(8, 0.5).thresh(0.4, 0.2))\n  .mult(osc(4, 0.1, 2))\n  .add(src(o0).scale(1.01), 0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["mask", "add", "blend"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "sub": {
-      "description": "Subtract textures",
-      "example": "osc().sub(texture, amount = 1).out()",
+      "description": "Takes the texture's colours away from the picture: bright parts of the texture darken it, black leaves it as it is. Anything below black stays black, unlike diff, which turns it around. amount scales how much is taken away.",
       "params": [
-        { "name": "texture", "description": "Texture to subtract" },
-        { "name": "amount", "default": "1", "description": "Amount to subtract" }
+        {
+          "name": "texture",
+          "description": "What to take away: a source, a chain or an output"
+        },
+        {
+          "name": "amount",
+          "default": "1",
+          "description": "How much is taken away: 0 to 1; negative adds it instead"
+        }
       ],
+      "examples": [
+        {
+          "title": "cut a hole",
+          "code": "osc(10, 0.1, 1.2)\n  .sub(shape(4, 0.4, 0.01))\n  .out()"
+        },
+        {
+          "title": "darken with noise",
+          "code": "gradient(0.3)\n  .sub(noise(4, 0.2), 0.6)\n  .out()"
+        },
+        {
+          "title": "take one colour away",
+          "code": "voronoi(5, 0.3)\n  .colorama(0.3)\n  .sub(osc(20, 0.1, 0).color(1, 0, 0))\n  .out()"
+        },
+        {
+          "title": "a hole that grows and shrinks",
+          "code": "noise(3, 0.1)\n  .color(0.4, 0.8, 1)\n  .sub(shape(60, () => Math.sin(time) * 0.25 + 0.3, 0.05))\n  .out()"
+        },
+        {
+          "title": "trails that fade through colour",
+          "code": "src(o0)\n  .scale(1.01)\n  .sub(solid(0.01, 0.02, 0.04, 0))\n  .add(shape(3, 0.1, 0.01).scroll(() => Math.sin(time) * 0.3, () => Math.cos(time * 1.3) * 0.3))\n  .out()"
+        }
+      ],
+      "seeAlso": ["add", "diff", "mult"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulate": {
-      "description": "Modulate texture coordinates with another source",
-      "example": "osc().modulate(texture, amount = 0.1).out()",
+      "description": "Bends the picture's coordinates by another texture: its red channel pushes sideways, its green up and down. osc and pictures only push one way; noise pushes both. Try amounts from 0.05 to 0.5.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "amount", "default": "0.1", "description": "Amount to modulate" }
+        {
+          "name": "texture",
+          "description": "What to bend by: noise, osc, voronoi or feedback with src(o0)"
+        },
+        {
+          "name": "amount",
+          "default": "0.1",
+          "description": "How far it pushes, 0 to 1; past 0.5 it smears"
+        }
       ],
+      "examples": [
+        {
+          "title": "warp stripes with noise",
+          "code": "osc(20, 0.1, 0.8)\n  .modulate(noise(3))\n  .out()"
+        },
+        {
+          "title": "a strong push smears the shape",
+          "code": "shape(4, 0.4, 0.01)\n  .modulate(osc(8, 0.1), 0.6)\n  .out()"
+        },
+        {
+          "title": "cells as lenses",
+          "code": "osc(40, 0.05, 1.2)\n  .modulate(voronoi(5, 0.3), 0.3)\n  .out()"
+        },
+        {
+          "title": "the mouse sets the push",
+          "code": "gradient(1)\n  .modulate(noise(4, 0.2), () => mouse.x / width)\n  .out()"
+        },
+        {
+          "title": "feedback bends itself",
+          "code": "osc(10, 0.1, 1.5)\n  .modulate(src(o0), 0.2)\n  .out()"
+        },
+        {
+          "title": "a liquid feedback loop",
+          "code": "src(o0)\n  .modulate(noise(3, 0.2), [0.005, 0.02].smooth().fast(0.5))\n  .scale(1.01)\n  .blend(osc(12, 0.1, 1.4).mask(shape(4, 0.3, 0.2)), 0.1)\n  .out()"
+        }
+      ],
+      "seeAlso": ["modulateScale", "modulateRotate", "noise", "scroll"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateHue": {
-      "description": "Modulate hue with another source",
-      "example": "osc().modulateHue( texture, amount = 1 ).out()",
+      "description": "Moves each pixel by colour differences in another texture: green minus red sideways, blue minus green up and down. The amount is in pixels, so it wants big numbers (10 to 100); grey areas stay put. Shines in feedback.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "amount", "default": "1", "description": "Amount to modulate" }
+        {
+          "name": "texture",
+          "description": "Whose colour differences move the pixels; colourful textures move most"
+        },
+        {
+          "name": "amount",
+          "default": "1",
+          "description": "How many pixels at most it moves; 1 to 5 in feedback, 10 to 100 otherwise"
+        }
       ],
+      "examples": [
+        {
+          "title": "colour edges nudge the stripes",
+          "code": "osc(20, 0.1, 1.5)\n  .modulateHue(osc(10, 0.1, 2), 40)\n  .out()"
+        },
+        {
+          "title": "hue-led trails in feedback",
+          "code": "src(o0)\n  .modulateHue(src(o0).scale(1.01), 1)\n  .layer(osc(4, 0.5, 2).mask(shape(4, 0.5, 0.001)))\n  .out()"
+        },
+        {
+          "title": "coloured noise shimmers a shape",
+          "code": "shape(5, 0.4, 0.02)\n  .modulateHue(noise(3, 0.2).colorama(0.3), 60)\n  .out()"
+        },
+        {
+          "title": "pixel distance in steps",
+          "code": "voronoi(6, 0.3, 0.3)\n  .modulateHue(osc(5, 0.1, 2).rotate(0.5), [10, 50, 120].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "a smouldering triangle",
+          "code": "src(o0)\n  .modulateHue(src(o0).scale(0.99).rotate(0.01), 3)\n  .layer(\n    osc(8, 0.1, 2)\n      .mask(shape(3, 0.25, 0.02).rotate(0, 0.2))\n  )\n  .saturate(1.02)\n  .out()"
+        }
+      ],
+      "seeAlso": ["modulate", "hue", "colorama"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateScale": {
-      "description": "Modulate scale with another source",
-      "example": "osc().modulateScale(texture, multiple = 1, offset = 1).out()",
+      "description": "Zooms the picture by another texture: red sets the zoom across, green the zoom down. Where it is bright the picture grows offset + multiple times; offset is the size where it is black (1 leaves it unchanged).",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "multiple", "default": "1", "description": "Scaling multiplier" },
-        { "name": "offset", "default": "1", "description": "Offset of scaling" }
+        {
+          "name": "texture",
+          "description": "Whose red and green set the zoom; bright areas magnify"
+        },
+        {
+          "name": "multiple",
+          "default": "1",
+          "description": "How much more bright areas zoom, 0 to 10; negative shrinks them"
+        },
+        {
+          "name": "offset",
+          "default": "1",
+          "description": "Zoom where the texture is black; 1 is unchanged, below 1 shrinks"
+        }
       ],
+      "examples": [
+        {
+          "title": "zoom by an osc",
+          "code": "shape(4, 0.4, 0.05)\n  .modulateScale(osc(8, 0.1))\n  .out()"
+        },
+        {
+          "title": "a lens bulge",
+          "code": "osc(40, 0.05, 1)\n  .modulateScale(shape(99, 0.3, 0.6), 4)\n  .out()"
+        },
+        {
+          "title": "cells shrink and swell",
+          "code": "osc(30, 0.1, 1.5)\n  .modulateScale(voronoi(5, 0.3), 2, 0.5)\n  .out()"
+        },
+        {
+          "title": "zoom breathes with time",
+          "code": "noise(3, 0.1)\n  .modulateScale(osc(4, 0.1), () => Math.sin(time) * 2)\n  .out()"
+        },
+        {
+          "title": "feedback scales itself",
+          "code": "osc(20, 0.1, 1.2)\n  .modulateScale(src(o0), 0.5)\n  .out()"
+        },
+        {
+          "title": "a feedback tunnel",
+          "code": "src(o0)\n  .modulateScale(noise(2, 0.2), 0.05, 1.02)\n  .blend(shape(4, 0.2, 0.01).color(1, 0.3, 0.8), 0.2)\n  .out()"
+        }
+      ],
+      "seeAlso": ["scale", "modulate", "modulatePixelate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulatePixelate": {
-      "description": "Modulate pixelation with another source",
-      "example": "osc().modulatePixelate(texture, multiple = 10, offset = 3).out()",
+      "description": "Pixelates into blocks whose count follows another texture: red sets the columns, green the rows, from offset up to offset + multiple. Dark areas get big blocks, bright areas fine ones.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "multiple", "default": "10", "description": "Multiplier for pixelation" },
-        { "name": "offset", "default": "3", "description": "Offset for pixelation" }
+        {
+          "name": "texture",
+          "description": "Whose red and green set the block counts; bright means finer"
+        },
+        {
+          "name": "multiple",
+          "default": "10",
+          "description": "Extra blocks where the texture is bright, 5 to 500"
+        },
+        {
+          "name": "offset",
+          "default": "3",
+          "description": "Blocks per side where the texture is black, 1 to 50"
+        }
       ],
+      "examples": [
+        {
+          "title": "blocks that follow noise",
+          "code": "osc(20, 0.1, 1)\n  .modulatePixelate(noise(3, 0.2))\n  .out()"
+        },
+        {
+          "title": "fine where bright, coarse where dark",
+          "code": "shape(5, 0.4, 0.2)\n  .modulatePixelate(osc(4, 0.1), 200, 8)\n  .out()"
+        },
+        {
+          "title": "cells set the grid",
+          "code": "osc(10, 0.1, 2)\n  .modulatePixelate(voronoi(6, 0.4), 60, 4)\n  .out()"
+        },
+        {
+          "title": "the mouse sets the resolution",
+          "code": "gradient(1)\n  .modulatePixelate(noise(4), () => mouse.x / width * 300, 4)\n  .out()"
+        },
+        {
+          "title": "a feedback mosaic",
+          "code": "osc(8, 0.1, 1.5)\n  .modulatePixelate(src(o0), 64, 4)\n  .out()"
+        },
+        {
+          "title": "a glitching camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .modulatePixelate(noise(3, 0.3).thresh(0.4), [400, 40].fast(0.5), 8)\n  .out()"
+        }
+      ],
+      "seeAlso": ["pixelate", "modulate", "posterize"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateRepeat": {
-      "description": "Modulate repeat with another source",
-      "example": "osc().modulateRepeat( texture, repeatX = 3, repeatY = 3, offsetX = 0.5, offsetY = 0.5 ).out()",
+      "description": "Tiles the picture repeatX by repeatY times and slides the tiles by another texture: red moves them sideways by up to offsetX, green up and down by up to offsetY. Edges wrap.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "repeatX", "default": "3", "description": "Number of horizontal repetitions" },
-        { "name": "repeatY", "default": "3", "description": "Number of vertical repetitions" },
-        { "name": "offsetX", "default": "0.5", "description": "X offset for repetition" },
-        { "name": "offsetY", "default": "0.5", "description": "Y offset for repetition" }
+        {
+          "name": "texture",
+          "description": "Whose red and green slide the tiles"
+        },
+        {
+          "name": "repeatX",
+          "default": "3",
+          "description": "Tiles across, 1 to 20"
+        },
+        {
+          "name": "repeatY",
+          "default": "3",
+          "description": "Tiles down, 1 to 20"
+        },
+        {
+          "name": "offsetX",
+          "default": "0.5",
+          "description": "How far red slides them sideways, in tiles, 0 to 1"
+        },
+        {
+          "name": "offsetY",
+          "default": "0.5",
+          "description": "How far green slides them up and down, in tiles, 0 to 1"
+        }
       ],
+      "examples": [
+        {
+          "title": "tiles bent by an osc",
+          "code": "shape(4, 0.5, 0.1)\n  .modulateRepeat(osc(10, 0.1))\n  .out()"
+        },
+        {
+          "title": "a wide grid that barely moves",
+          "code": "osc(30, 0.1, 1)\n  .modulateRepeat(noise(2, 0.1), 8, 4, 0.2, 0.2)\n  .out()"
+        },
+        {
+          "title": "a sideways slip only",
+          "code": "shape(3, 0.4, 0.02)\n  .modulateRepeat(osc(5, 0.1), 4, 4, 1, 0)\n  .out()"
+        },
+        {
+          "title": "feedback scrambles the grid",
+          "code": "osc(20, 0.1, 1.4)\n  .modulateRepeat(src(o0).scale(0.9), 3, 3, 0.4, 0.4)\n  .out()"
+        },
+        {
+          "title": "offsets swing with time",
+          "code": "shape(6, 0.3, 0.05)\n  .modulateRepeat(voronoi(3, 0.2), 5, 5, () => Math.sin(time), 0.3)\n  .out()"
+        },
+        {
+          "title": "a shifting tile wall",
+          "code": "osc(20, 0.05, 1.5)\n  .kaleid(4)\n  .modulateRepeat(noise(2, 0.1), 4, 3, 0.3, 0.6)\n  .color(1, 0.6, 0.9)\n  .blend(src(o0), 0.4)\n  .out()"
+        }
+      ],
+      "seeAlso": ["repeat", "modulateRepeatX", "modulateRepeatY"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateRepeatX": {
-      "description": "Modulate repeatX with another source",
-      "example": "osc().modulateRepeatX( texture, reps = 3, offset = 0.5 ).out()",
+      "description": "Repeats the picture reps times across and slides it up and down by another texture's red channel, times offset. Where the texture changes across the screen, each copy slips by its own amount.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "reps", "default": "3", "description": "Number of horizontal repetitions" },
-        { "name": "offset", "default": "0.5", "description": "X offset for repetition" }
+        {
+          "name": "texture",
+          "description": "Whose red channel slides the copies up and down"
+        },
+        {
+          "name": "reps",
+          "default": "3",
+          "description": "Copies across, 1 to 20"
+        },
+        {
+          "name": "offset",
+          "default": "0.5",
+          "description": "How far red slides them up and down, 0 to 1"
+        }
       ],
+      "examples": [
+        {
+          "title": "copies nudged by an osc",
+          "code": "shape(4, 0.3, 0.05)\n  .modulateRepeatX(osc(10, 0.1))\n  .out()"
+        },
+        {
+          "title": "many columns, a small slip",
+          "code": "voronoi(5, 0.3)\n  .modulateRepeatX(noise(3), 12, 0.1)\n  .out()"
+        },
+        {
+          "title": "a wave through the copies",
+          "code": "shape(3, 0.3, 0.02)\n  .modulateRepeatX(osc(3, 0.2), 6, 0.8)\n  .out()"
+        },
+        {
+          "title": "slip on the beat",
+          "code": "gradient(1)\n  .modulateRepeatX(osc(5, 0.1), 5, [0, 0.25, 0.5, 1].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "falling columns",
+          "code": "shape(4, 0.2, 0.01)\n  .repeat(1, 6)\n  .modulateRepeatX(noise(2, 0.3), 10, 0.6)\n  .color(0.3, 1, 0.6)\n  .blend(src(o0).scrollY(0.01), 0.7)\n  .out()"
+        }
+      ],
+      "seeAlso": ["repeatX", "modulateRepeat", "modulateScrollY"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateRepeatY": {
-      "description": "Modulate repeatY with another source",
-      "example": "osc().modulateRepeatY( texture, reps = 3, offset = 0.5 ).out()",
+      "description": "Despite its name, hydra's code repeats the picture reps times across, not down, and slides the copies sideways by another texture's red channel, times offset. A texture that changes down the screen shears the rows.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "reps", "default": "3", "description": "Number of vertical repetitions" },
-        { "name": "offset", "default": "0.5", "description": "Y offset for repetition" }
+        {
+          "name": "texture",
+          "description": "Whose red channel slides the copies sideways"
+        },
+        {
+          "name": "reps",
+          "default": "3",
+          "description": "Copies across (hydra's code repeats sideways), 1 to 20"
+        },
+        {
+          "name": "offset",
+          "default": "0.5",
+          "description": "How far red slides them sideways, 0 to 1"
+        }
       ],
+      "examples": [
+        {
+          "title": "copies slid by an osc",
+          "code": "shape(4, 0.3, 0.05)\n  .modulateRepeatY(osc(10, 0.1))\n  .out()"
+        },
+        {
+          "title": "horizontal stripes shear the rows",
+          "code": "osc(30, 0.1, 1.2)\n  .modulateRepeatY(osc(4, 0.1).rotate(1.57), 4, 0.5)\n  .out()"
+        },
+        {
+          "title": "noise slips rows apart",
+          "code": "voronoi(8, 0.2)\n  .modulateRepeatY(noise(3, 0.2), 5, 1)\n  .out()"
+        },
+        {
+          "title": "the mouse sets the slide",
+          "code": "gradient(1)\n  .modulateRepeatY(osc(6, 0.1).rotate(1.57), 6, () => mouse.x / width)\n  .out()"
+        },
+        {
+          "title": "a shearing ladder",
+          "code": "osc(10, 0.1, 1.5)\n  .mult(shape(4, 0.5, 0.01))\n  .modulateRepeatY(noise(1.5, 0.2).rotate(1.57), 6, 0.7)\n  .blend(src(o0), 0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["repeatY", "modulateRepeatX", "modulateScrollX"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateRotate": {
-      "description": "Modulate rotation with another source",
-      "example": "osc().modulateRotate(texture, multiple = 1, offset = 0).out()",
+      "description": "Rotates the picture around its centre by an angle from another texture's red channel: offset plus red times multiple, in radians. Bright areas turn further, so patterns twist into swirls.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "multiple", "default": "1", "description": "Multiplier for rotation" },
-        { "name": "offset", "default": "0", "description": "Offset for rotation" }
+        {
+          "name": "texture",
+          "description": "Whose red channel sets how far each spot turns"
+        },
+        {
+          "name": "multiple",
+          "default": "1",
+          "description": "How far red turns it, in radians, 0.5 to 10"
+        },
+        {
+          "name": "offset",
+          "default": "0",
+          "description": "A turn added everywhere, in radians"
+        }
       ],
+      "examples": [
+        {
+          "title": "twist stripes with an osc",
+          "code": "osc(20, 0.1, 1)\n  .modulateRotate(osc(4))\n  .out()"
+        },
+        {
+          "title": "a strong swirl",
+          "code": "shape(4, 0.4, 0.02)\n  .modulateRotate(noise(2, 0.1), 4)\n  .out()"
+        },
+        {
+          "title": "spin and twist at once",
+          "code": "osc(30, 0.05)\n  .modulateRotate(voronoi(5, 0.3), 1, () => time * 0.3)\n  .out()"
+        },
+        {
+          "title": "twist on the beat",
+          "code": "shape(3, 0.3, 0.01)\n  .repeat(3, 3)\n  .modulateRotate(osc(6, 0.1), [0, 1, 3, 8].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "feedback twists itself",
+          "code": "osc(10, 0.1, 1.5)\n  .modulateRotate(src(o0), 2)\n  .out()"
+        },
+        {
+          "title": "a whirlpool",
+          "code": "osc(40, 0.05, 1.2)\n  .modulateRotate(shape(99, 0.1, 0.8), 6)\n  .color(0.4, 0.8, 1)\n  .blend(src(o0).rotate(0.01), 0.6)\n  .out()"
+        }
+      ],
+      "seeAlso": ["rotate", "modulateKaleid", "modulate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateKaleid": {
-      "description": "Modulate kaleidoscope effect with another source",
-      "example": "osc().modulateKaleid(texture, nSides = 4).out()",
+      "description": "A kaleidoscope whose radius is pushed outward by another texture's red channel, so the slices ripple and stretch instead of folding cleanly. nSides counts the slices, as in kaleid.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "nSides", "default": "4", "description": "Number of sides/reflections" }
+        {
+          "name": "texture",
+          "description": "Whose red channel pushes the radius out; dark areas fold cleanly"
+        },
+        {
+          "name": "nSides",
+          "default": "4",
+          "description": "How many mirrored slices, 2 to 12"
+        }
       ],
+      "examples": [
+        {
+          "title": "a kaleidoscope rippled by noise",
+          "code": "osc(20, 0.1, 1)\n  .modulateKaleid(noise(2, 0.2))\n  .out()"
+        },
+        {
+          "title": "seven slices bent by cells",
+          "code": "gradient(1)\n  .modulateKaleid(voronoi(4, 0.3), 7)\n  .out()"
+        },
+        {
+          "title": "slice count steps through",
+          "code": "shape(4, 0.3, 0.05)\n  .modulateKaleid(osc(6, 0.1), [3, 4, 6, 8].fast(0.25))\n  .out()"
+        },
+        {
+          "title": "feedback through the slices",
+          "code": "osc(8, 0.05, 1.5)\n  .modulateKaleid(src(o0), 6)\n  .out()"
+        },
+        {
+          "title": "a camera in slices",
+          "code": "s0.initCam()\nsrc(s0)\n  .modulateKaleid(osc(3, 0.1), 5)\n  .out()"
+        },
+        {
+          "title": "a pulsing star",
+          "code": "osc(30, 0.1, 1.2)\n  .modulateKaleid(\n    shape(4, 0.2, 0.3).scale(() => 1 + Math.sin(time) * 0.3),\n    8\n  )\n  .colorama(0.1)\n  .out()"
+        }
+      ],
+      "seeAlso": ["kaleid", "modulateRotate", "modulate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateScrollX": {
-      "description": "Modulate scrollX with another source",
-      "example": "osc().modulateScrollX( texture, scrollX = 0.5, speedX = 0 ).out()",
+      "description": "Scrolls the picture sideways by another texture's red channel, times scrollX, wrapping at the edges. A texture with horizontal stripes slips each row by its own amount; speed adds a steady drift.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "scrollX", "default": "0.5", "description": "X scroll amount" },
-        { "name": "speedX", "default": "0", "description": "X scroll speed" }
+        {
+          "name": "texture",
+          "description": "Whose red channel pushes each spot sideways"
+        },
+        {
+          "name": "scrollX",
+          "default": "0.5",
+          "description": "How far red pushes it, in screen widths, 0 to 1"
+        },
+        {
+          "name": "speed",
+          "default": "0",
+          "description": "Steady drift, in screen widths per second"
+        }
       ],
+      "examples": [
+        {
+          "title": "a shape slid by an osc",
+          "code": "shape(4, 0.4, 0.01)\n  .modulateScrollX(osc(10, 0.1))\n  .out()"
+        },
+        {
+          "title": "rows slip apart",
+          "code": "osc(40, 0.05, 1.2)\n  .modulateScrollX(osc(6, 0.1).rotate(1.57), 0.8)\n  .out()"
+        },
+        {
+          "title": "noise shears the cells",
+          "code": "voronoi(6, 0.2)\n  .modulateScrollX(noise(4, 0.2), 0.3)\n  .out()"
+        },
+        {
+          "title": "drifting while it slips",
+          "code": "shape(3, 0.3, 0.02)\n  .repeat(3, 3)\n  .modulateScrollX(osc(3, 0.1).rotate(1.57), 0.2, 0.1)\n  .out()"
+        },
+        {
+          "title": "the mouse pushes it",
+          "code": "gradient(1)\n  .modulateScrollX(noise(2), () => mouse.x / width)\n  .out()"
+        },
+        {
+          "title": "glitch bands",
+          "code": "osc(10, 0.1, 1.5)\n  .mult(shape(4, 0.6, 0.01))\n  .modulateScrollX(\n    noise(0.5, 1).pixelate(1, 40).thresh(0.6),\n    [0.1, 0.3, -0.2].fast(2)\n  )\n  .out()"
+        }
+      ],
+      "seeAlso": ["scrollX", "modulateScrollY", "modulate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "modulateScrollY": {
-      "description": "Modulate scrollY with another source",
-      "example": "osc().modulateScrollY( texture, scrollY = 0.5, speedY = 0 ).out()",
+      "description": "Scrolls the picture up and down by another texture's red channel, times scrollY, wrapping at the edges. A texture with vertical stripes slips each column by its own amount; speed adds a steady drift.",
       "params": [
-        { "name": "texture", "description": "Texture to modulate with" },
-        { "name": "scrollY", "default": "0.5", "description": "Y scroll amount" },
-        { "name": "speedY", "default": "0", "description": "Y scroll speed" }
+        {
+          "name": "texture",
+          "description": "Whose red channel pushes each spot up or down"
+        },
+        {
+          "name": "scrollY",
+          "default": "0.5",
+          "description": "How far red pushes it, in screen heights, 0 to 1"
+        },
+        {
+          "name": "speed",
+          "default": "0",
+          "description": "Steady drift, in screen heights per second"
+        }
       ],
+      "examples": [
+        {
+          "title": "a shape slid by an osc",
+          "code": "shape(4, 0.4, 0.01)\n  .modulateScrollY(osc(10, 0.1))\n  .out()"
+        },
+        {
+          "title": "columns slide apart",
+          "code": "osc(40, 0.05, 1.2)\n  .rotate(1.57)\n  .modulateScrollY(osc(6, 0.1), 0.8)\n  .out()"
+        },
+        {
+          "title": "cells dripping through noise",
+          "code": "voronoi(5, 0.3)\n  .modulateScrollY(noise(3, 0.2), 0.4)\n  .out()"
+        },
+        {
+          "title": "slide on the beat, falling",
+          "code": "gradient(1)\n  .modulateScrollY(osc(8, 0.1), [0, 0.2, 0.5].fast(0.5), -0.2)\n  .out()"
+        },
+        {
+          "title": "melt a camera",
+          "code": "s0.initCam()\nsrc(s0)\n  .modulateScrollY(noise(2, 0.1).pixelate(40, 1), 0.3)\n  .out()"
+        },
+        {
+          "title": "a dripping square",
+          "code": "src(o0)\n  .modulateScrollY(osc(30, 0.1), 0.02)\n  .layer(osc(12, 0.1, 1.5).mask(shape(4, 0.25, 0.01)))\n  .out()"
+        }
+      ],
+      "seeAlso": ["scrollY", "modulateScrollX", "modulate"],
       "syntaxType": "method",
       "returnType": "texture"
     },
     "initCam": {
-      "description": "Initialize webcam as an input source (s0, s1, etc.)",
-      "example": "initCam()",
-      "params": [{ "name": "index", "default": "0", "description": "Camera index" }],
+      "description": "Opens a camera as a source's picture, s0 to s3; read it with src(s0). The browser asks for permission first; index picks among several cameras, 0 being the first.",
+      "params": [
+        {
+          "name": "index",
+          "default": "0",
+          "description": "Which camera: 0 for the first, then in the order the browser lists them"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a camera like a mirror, posterised",
+          "code": "s0.initCam()\nsrc(s0)\n  .scale(1, -1)\n  .posterize(4, 0.6)\n  .out()"
+        },
+        {
+          "title": "the second camera through noise",
+          "code": "s1.initCam(1)\nsrc(s1)\n  .modulate(noise(3, 0.2), 0.05)\n  .colorama(0.1)\n  .out()"
+        },
+        {
+          "title": "a camera with motion trails",
+          "code": "s0.initCam()\nsrc(s0)\n  .saturate(0)\n  .blend(src(o0), 0.9)\n  .out()"
+        }
+      ],
+      "seeAlso": ["src", "initScreen", "initVideo"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "initScreen": {
-      "description": "Initialize screen capture as an input source",
-      "example": "initScreen()",
+      "description": "Shares a screen, window or tab into a source, s0 to s3; read it with src(s0). The browser asks which one to share, so you can play another app's picture live.",
       "params": [],
+      "examples": [
+        {
+          "title": "a shared window, pixelated",
+          "code": "s0.initScreen()\nsrc(s0)\n  .pixelate(80, 45)\n  .out()"
+        },
+        {
+          "title": "a shared window with trails",
+          "code": "s0.initScreen()\nsrc(s0)\n  .modulate(noise(2, 0.1), 0.05)\n  .blend(src(o0).scale(1.02), 0.6)\n  .out()"
+        },
+        {
+          "title": "a shared window in four colours",
+          "code": "s0.initScreen()\nsrc(s0)\n  .posterize(4, 0.6)\n  .colorama(0.3)\n  .out()"
+        }
+      ],
+      "seeAlso": ["src", "initCam", "initVideo"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "initVideo": {
-      "description": "Initialize video from URL as an input source",
-      "example": "initVideo(url)",
-      "params": [{ "name": "url", "description": "Video URL" }],
+      "description": "Plays a video into a source, s0 to s3, from an address; read it with src(s0). It starts muted and loops, and the source follows it every frame.",
+      "params": [
+        {
+          "name": "url",
+          "description": "The video's address, such as a clip in your media folder"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a video in a kaleidoscope",
+          "code": "// clip.mp4 from your media folder (the desktop app serves it there);\n// any video address works\ns0.initVideo(\"/media/clip.mp4\")\nsrc(s0)\n  .kaleid(6)\n  .out()"
+        },
+        {
+          "title": "a video smeared by noise",
+          "code": "// clip.mp4 from your media folder (the desktop app serves it there);\n// any video address works\ns0.initVideo(\"/media/clip.mp4\")\nsrc(s0)\n  .modulate(noise(3, 0.2), 0.1)\n  .out()"
+        },
+        {
+          "title": "bright parts of a video over an osc",
+          "code": "// clip.mp4 from your media folder (the desktop app serves it there);\n// any video address works\ns0.initVideo(\"/media/clip.mp4\")\nosc(10, 0.1, 1.5)\n  .layer(src(s0).luma(0.5))\n  .out()"
+        }
+      ],
+      "seeAlso": ["src", "initImage", "initCam"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "init": {
-      "description": "Initialize video from URL as an input source",
-      "example": "init({ src: canvas })",
-      "params": [{ "name": "options", "description": "Initialization options" }],
+      "description": "Makes any element a source's picture: a canvas, img or video, given as { src: element }. A canvas is read again every frame, so what you draw on it later shows up too.",
+      "params": [
+        {
+          "name": "src",
+          "description": "The element to read, inside { src: … }: a canvas, img or video"
+        }
+      ],
+      "examples": [
+        {
+          "title": "text drawn on a canvas, warped",
+          "code": "const canvas = document.createElement(\"canvas\")\ncanvas.width = 512\ncanvas.height = 256\nconst ctx = canvas.getContext(\"2d\")\nctx.fillStyle = \"white\"\nctx.font = \"bold 120px sans-serif\"\nctx.fillText(\"hydra\", 60, 170)\ns0.init({ src: canvas })\nsrc(s0)\n  .modulate(noise(3, 0.2), 0.05)\n  .out()"
+        },
+        {
+          "title": "text in a kaleidoscope",
+          "code": "const canvas = document.createElement(\"canvas\")\ncanvas.width = 512\ncanvas.height = 256\nconst ctx = canvas.getContext(\"2d\")\nctx.fillStyle = \"white\"\nctx.font = \"bold 120px sans-serif\"\nctx.fillText(\"hydra\", 60, 170)\ns0.init({ src: canvas })\nsrc(s0)\n  .scale(0.5)\n  .kaleid(5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["src", "initImage", "initVideo"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "initImage": {
-      "description": "Initialize image from URL as an input source",
-      "example": "initImage(url)",
-      "params": [{ "name": "url", "description": "Image URL" }],
+      "description": "Loads a picture into a source, s0 to s3, from an address; read it with src(s0). It is stretched to fill the output, so scale it by height / width to keep a square one square.",
+      "params": [
+        {
+          "name": "url",
+          "description": "The picture's address, such as a file the app serves"
+        }
+      ],
+      "examples": [
+        {
+          "title": "the logo, kept square",
+          "code": "s0.initImage(\"/assets/img/hydractrl-logo-bw.png\")\nsrc(s0)\n  .scale(0.8, () => height / width, 1)\n  .out()"
+        },
+        {
+          "title": "the logo in a kaleidoscope",
+          "code": "s0.initImage(\"/assets/img/hydractrl-logo-bw.png\")\nsrc(s0)\n  .kaleid(4)\n  .mult(osc(10, 0.1, 1.5))\n  .out()"
+        },
+        {
+          "title": "the logo warped by noise",
+          "code": "s0.initImage(\"/assets/img/hydractrl-logo-bw.png\")\nsrc(s0)\n  .scale(0.8, () => height / width, 1)\n  .modulate(noise(3, 0.2), 0.1)\n  .out()"
+        },
+        {
+          "title": "tiled and tinted",
+          "code": "s0.initImage(\"/assets/img/hydractrl-logo-bw.png\")\nsrc(s0)\n  .repeat(4, 3)\n  .color(1, 0.3, 0.8)\n  .out()"
+        }
+      ],
+      "seeAlso": ["src", "initVideo", "init"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "out": {
-      "description": "Render to output buffer",
-      "example": "osc().out(buffer = o0)",
+      "description": "Ends a chain and draws it into an output, o0 by default, every frame. A sketch can fill all four outputs and read them into each other with src(); render() picks which one shows.",
       "params": [
-        { "name": "buffer", "default": "o0", "description": "Buffer to output to (o0, o1, o2, o3)" }
+        {
+          "name": "output",
+          "default": "o0",
+          "description": "Which output the chain draws into: o0, o1, o2 or o3"
+        }
       ],
+      "examples": [
+        {
+          "title": "draw to the screen",
+          "code": "osc(20, 0.1, 1)\n  .out()"
+        },
+        {
+          "title": "show all four outputs",
+          "code": "osc(20, 0.1, 1).out(o0)\nnoise(4, 0.2).out(o1)\nvoronoi(6).out(o2)\nshape(5, 0.4).out(o3)\nrender()"
+        },
+        {
+          "title": "build in one output, show another",
+          "code": "noise(3, 0.1).out(o1)\nosc(30, 0.05, 1.2)\n  .modulate(src(o1), 0.4)\n  .out(o0)\nrender(o0)"
+        }
+      ],
+      "seeAlso": ["src", "render"],
       "syntaxType": "method",
       "returnType": "void"
     },
     "render": {
-      "description": "Render all output buffers",
-      "example": "render(buffer = o0)",
+      "description": "Chooses what fills the screen: one output, or with no argument all four outputs at once, one in each quarter. Handy for building several versions side by side and comparing them.",
       "params": [
         {
-          "name": "buffer",
-          "default": "o0",
-          "description": "Buffer to output to main display (o0, o1, o2, o3)"
+          "name": "output",
+          "default": "all four",
+          "description": "The output to show full screen: o0, o1, o2 or o3; leave it out for all four"
         }
       ],
+      "examples": [
+        {
+          "title": "compare four outputs",
+          "code": "osc(10, 0.1, 1).out(o0)\nnoise(3, 0.2).out(o1)\nvoronoi(5, 0.3).out(o2)\nshape(4, 0.3).repeat(3, 3).out(o3)\nrender()"
+        },
+        {
+          "title": "show one output full screen",
+          "code": "osc(20, 0.1).out(o0)\nnoise(4).colorama(0.4).out(o2)\nrender(o2)"
+        },
+        {
+          "title": "check one stage of a patch",
+          "code": "noise(3, 0.1).thresh(0.5).out(o1)\nosc(30, 0.05, 1.2)\n  .mask(src(o1))\n  .out(o0)\nrender(o1)"
+        },
+        {
+          "title": "flip between two outputs",
+          "code": "osc(10, 0.1, 0.8).kaleid(4).out(o0)\nvoronoi(8, 0.5).colorama(0.2).out(o1)\nupdate = () => {\n  render(time % 4 < 2 ? o0 : o1)\n}"
+        }
+      ],
+      "seeAlso": ["out", "hush", "update"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "update": {
-      "description": "update is called every frame",
-      "example": "update = () => b += 0.01 * Math.sin(time)",
-      "params": [],
+      "description": "A function you set that hydra calls once every frame, before drawing, with dt: the milliseconds since the last frame. Use it for logic that builds up over time, then read the result in arrow functions.",
+      "params": [
+        {
+          "name": "dt",
+          "description": "Milliseconds since the last frame"
+        }
+      ],
+      "examples": [
+        {
+          "title": "follow the mouse with lag",
+          "code": "let x = 0.5\nupdate = () => {\n  x += (mouse.x / width - x) * 0.05\n}\nshape(32, 0.2, 0.01)\n  .scrollX(() => 0.5 - x)\n  .out()"
+        },
+        {
+          "title": "a strobe counted in frames",
+          "code": "let frame = 0\nupdate = () => {\n  frame++\n}\nosc(20, 0.1, 1)\n  .invert(() => (frame % 8 < 2 ? 1 : 0))\n  .out()"
+        },
+        {
+          "title": "spin only when the bass hits",
+          "code": "let spin = 0\nupdate = (dt) => {\n  spin += a.fft[0] * dt * 0.002\n}\nosc(20, 0.05, 1)\n  .kaleid(5)\n  .rotate(() => spin)\n  .out()"
+        },
+        {
+          "title": "a new random colour every second",
+          "code": "let hue = 0\nlet wait = 0\nupdate = (dt) => {\n  wait += dt\n  if (wait > 1000) {\n    wait = 0\n    hue = Math.random()\n  }\n}\nvoronoi(5, 0.3).hue(() => hue).out()"
+        }
+      ],
+      "seeAlso": ["time", "speed", "hush"],
       "syntaxType": "global",
       "returnType": "void"
     },
     "hush": {
-      "description": "Clear all output buffers",
-      "example": "hush()",
+      "description": "Clears everything: every output goes back to transparent black, the sources s0 to s3 are cleared, o0 is shown again and any update function is dropped. Use it to start fresh without leftovers.",
       "params": [],
+      "examples": [
+        {
+          "title": "start clean, then draw",
+          "code": "hush()\nosc(10, 0.1, 1.2).out()"
+        },
+        {
+          "title": "feedback without old trails",
+          "code": "hush()\nsrc(o0)\n  .scale(1.01)\n  .blend(shape(4, 0.3).rotate(0, 0.3), 0.1)\n  .out()"
+        },
+        {
+          "title": "back to one output after render()",
+          "code": "render()\nhush()\ngradient(1).out()"
+        }
+      ],
+      "seeAlso": ["render", "update", "out"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "setResolution": {
-      "description": "Set resolution of output",
-      "example": "setResolution(width, height)",
+      "description": "Sets how many pixels hydra draws, while the canvas keeps its size on screen. Lower is chunkier and lighter on the computer, higher is crisper; width and height follow the new size.",
       "params": [
-        { "name": "width", "description": "Width of output" },
-        { "name": "height", "description": "Height of output" }
+        {
+          "name": "width",
+          "description": "Pixels across"
+        },
+        {
+          "name": "height",
+          "description": "Pixels down"
+        }
       ],
+      "examples": [
+        {
+          "title": "a low-res pixel look",
+          "code": "setResolution(320, 180)\nosc(30, 0.1, 1.2)\n  .kaleid(4)\n  .out()"
+        },
+        {
+          "title": "lighten a heavy feedback patch",
+          "code": "setResolution(640, 360)\nsrc(o0)\n  .modulate(noise(3), 0.01)\n  .blend(voronoi(10, 0.5), 0.05)\n  .out()"
+        },
+        {
+          "title": "full hd for fine lines",
+          "code": "setResolution(1920, 1080)\nosc(200, 0.01)\n  .rotate(0.3)\n  .out()"
+        }
+      ],
+      "seeAlso": ["width", "height", "pixelate"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "setFunction": {
-      "description": "Register a function in hydra",
-      "example": "setFunction(options) - https://hydra.ojack.xyz/api/#functions/setFunction/0",
-      "params": [{ "name": "options", "description": "Options object" }],
+      "description": "Adds your own function to hydra, written in GLSL, which then chains like the built-in ones. You give it a name, a type (src, coord, color, combine or combineCoord), its inputs and the GLSL body.",
+      "params": [
+        {
+          "name": "options",
+          "description": "{ name, type, inputs, glsl }: inputs is a list of { name, type: 'float', default }; the body reads _st for coordinates, _c0 and _c1 for colours"
+        }
+      ],
+      "examples": [
+        {
+          "title": "a color function: swap red and blue",
+          "code": "setFunction({\n  name: 'swapRB',\n  type: 'color',\n  inputs: [],\n  glsl: `return _c0.bgra;`,\n})\nosc(10, 0.1, 1).swapRB().out()"
+        },
+        {
+          "title": "a source with an input",
+          "code": "setFunction({\n  name: 'rings',\n  type: 'src',\n  inputs: [{ name: 'count', type: 'float', default: 10 }],\n  glsl: `\n    float d = distance(_st, vec2(0.5));\n    return vec4(vec3(step(0.5, fract(d * count - time))), 1.0);`,\n})\nrings([6, 12, 24]).color(1, 0.4, 0.8).out()"
+        },
+        {
+          "title": "a coord function: a swirl",
+          "code": "setFunction({\n  name: 'swirl',\n  type: 'coord',\n  inputs: [{ name: 'amount', type: 'float', default: 2 }],\n  glsl: `\n    vec2 p = _st - 0.5;\n    float r = length(p) * amount;\n    return mat2(cos(r), -sin(r), sin(r), cos(r)) * p + 0.5;`,\n})\nosc(20, 0.1, 1).swirl(() => Math.sin(time) * 6).out()"
+        },
+        {
+          "title": "a combine function: keep the brighter",
+          "code": "setFunction({\n  name: 'lighter',\n  type: 'combine',\n  inputs: [],\n  glsl: `return max(_c0, _c1);`,\n})\nosc(10, 0.1)\n  .lighter(shape(4, 0.4).rotate(0, 0.2))\n  .out()"
+        }
+      ],
+      "seeAlso": ["shape", "color", "modulate"],
       "syntaxType": "function",
       "returnType": "void"
     },
     "speed": {
-      "description": "Set speed of time",
-      "example": "speed = 1",
-      "params": [{ "name": "speed", "description": "Speed of time" }],
+      "description": "How fast time runs: 1 is normal, 0.5 half speed, 0 freezes everything that moves with time, arrays included. Set it with speed = 2.",
+      "params": [],
+      "examples": [
+        {
+          "title": "slow everything down",
+          "code": "speed = 0.3\nosc(20, 0.1, 1)\n  .rotate(0, 0.2)\n  .out()"
+        },
+        {
+          "title": "freeze the frame",
+          "code": "speed = 0\nnoise(4, 0.5)\n  .colorama(0.3)\n  .out()"
+        },
+        {
+          "title": "arrays step faster too",
+          "code": "speed = 2\nshape([3, 4, 5, 6], 0.4)\n  .rotate(0, 0.5)\n  .out()"
+        },
+        {
+          "title": "speed up with the bass",
+          "code": "update = () => {\n  speed = 0.5 + a.fft[0] * 2\n}\nvoronoi(6, 0.5)\n  .modulate(osc(5, 0.2), 0.2)\n  .out()"
+        }
+      ],
+      "seeAlso": ["time", "bpm", "fast"],
       "syntaxType": "global",
       "returnType": "void"
     },
     "bpm": {
-      "description": "Set BPM of time",
-      "example": "bpm = 120",
-      "params": [{ "name": "bpm", "description": "BPM of time" }],
+      "description": "Beats per minute for arrays: a plain array moves to its next value bpm / 60 times a second. It starts at 30, one step every two seconds; set it with bpm = 120, and .fast() multiplies it.",
+      "params": [],
+      "examples": [
+        {
+          "title": "step an array on the beat",
+          "code": "bpm = 120\nshape([3, 4, 6, 8], 0.4).out()"
+        },
+        {
+          "title": "half time against a track",
+          "code": "bpm = 128\nosc([10, 20, 40].fast(0.5), 0.1, 1)\n  .kaleid([4, 6].fast(2))\n  .out()"
+        },
+        {
+          "title": "a flash on every fourth beat",
+          "code": "bpm = 100\nosc(10, 0.1, 0.5)\n  .invert([0, 0, 0, 1])\n  .out()"
+        },
+        {
+          "title": "slow colour drift",
+          "code": "bpm = 10\nsolid([1, 0, 0.5].smooth(), [0.2, 0.6].smooth(), 0.4)\n  .out()"
+        }
+      ],
+      "seeAlso": ["fast", "speed", "smooth"],
       "syntaxType": "global",
       "returnType": "void"
     },
     "width": {
-      "description": "width of output",
-      "example": "width",
+      "description": "The canvas width in pixels; change it with setResolution. Divide mouse.x by it to get 0 to 1, or use it with height to keep shapes and cells square.",
       "params": [],
+      "examples": [
+        {
+          "title": "a round circle on a wide screen",
+          "code": "shape(64, 0.4, 0.01)\n  .scale(1, height / width, 1)\n  .out()"
+        },
+        {
+          "title": "mouse across the width",
+          "code": "osc(() => (mouse.x / width) * 60, 0.1, 1)\n  .out()"
+        },
+        {
+          "title": "square pixels of 40px",
+          "code": "noise(3, 0.2)\n  .pixelate(width / 40, height / 40)\n  .out()"
+        }
+      ],
+      "seeAlso": ["height", "mouse", "setResolution"],
       "syntaxType": "global",
       "returnType": "number"
     },
     "height": {
-      "description": "height of output",
-      "example": "height",
+      "description": "The canvas height in pixels; change it with setResolution. Divide mouse.y by it to get 0 to 1 from the top, or use it with width to keep shapes and tiles square.",
       "params": [],
+      "examples": [
+        {
+          "title": "a square that stays square",
+          "code": "shape(4, 0.5)\n  .scale(1, 1, width / height)\n  .out()"
+        },
+        {
+          "title": "mouse up and down sets a threshold",
+          "code": "noise(3, 0.1)\n  .thresh(() => mouse.y / height)\n  .out()"
+        },
+        {
+          "title": "tiles with square cells",
+          "code": "shape(4, 0.7)\n  .repeat((10 * width) / height, 10)\n  .out()"
+        }
+      ],
+      "seeAlso": ["width", "mouse", "setResolution"],
       "syntaxType": "global",
       "returnType": "number"
     },
     "time": {
-      "description": "time",
-      "example": "time",
+      "description": "Seconds since hydra started, scaled by speed. Read it in an arrow function, () => time, so it's fresh every frame; Math.sin(time) gives a smooth swing between -1 and 1.",
       "params": [],
+      "examples": [
+        {
+          "title": "a slow colour wobble",
+          "code": "osc(20, 0.1, () => Math.sin(time) * 0.5 + 0.5)\n  .out()"
+        },
+        {
+          "title": "a shape that breathes",
+          "code": "shape(4, () => 0.3 + Math.sin(time * 2) * 0.1, 0.01)\n  .out()"
+        },
+        {
+          "title": "a sawtooth with %",
+          "code": "noise(5, 0.1)\n  .thresh(() => (time % 4) / 4)\n  .out()"
+        },
+        {
+          "title": "switch on and off every two seconds",
+          "code": "osc(10, 0.1, 1)\n  .modulate(noise(3), () => (Math.floor(time / 2) % 2) * 0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["speed", "update", "mouse"],
       "syntaxType": "global",
       "returnType": "number"
     },
     "mouse": {
-      "description": "mouse position",
-      "example": "mouse.x; mouse.y;",
+      "description": "The pointer position in pixels: mouse.x from the left, mouse.y from the top. Divide by width and height for 0 to 1, and read it in an arrow function so it follows the pointer.",
       "params": [],
+      "examples": [
+        {
+          "title": "steer the frequency",
+          "code": "osc(() => (mouse.x / width) * 50, 0.1, 1)\n  .out()"
+        },
+        {
+          "title": "a shape under the pointer",
+          "code": "shape(32, 0.1, 0.01)\n  .scroll(() => 0.5 - mouse.x / width, () => 0.5 - mouse.y / height)\n  .out()"
+        },
+        {
+          "title": "a crossfader on the x axis",
+          "code": "osc(10, 0.1, 1)\n  .blend(noise(3, 0.2), () => mouse.x / width)\n  .out()"
+        },
+        {
+          "title": "zoom with the y axis",
+          "code": "voronoi(5, 0.3)\n  .scale(() => 0.5 + (mouse.y / height) * 2)\n  .out()"
+        }
+      ],
+      "seeAlso": ["width", "height", "time"],
       "syntaxType": "global",
       "returnType": "object"
     },
     "fast": {
-      "description": "Fast array",
-      "example": "fast( speed = 1 )",
-      "params": [{ "name": "speed", "default": "1", "description": "Speed of array" }],
+      "description": "Sets how fast an array steps through its values: 2 is twice as fast, 0.5 half as fast. It moves speed × bpm / 60 values a second.",
+      "params": [
+        {
+          "name": "speed",
+          "default": "1",
+          "description": "How many times faster than bpm the array steps"
+        }
+      ],
+      "examples": [
+        {
+          "title": "step twice as fast",
+          "code": "shape([3, 4, 5, 6].fast(2), 0.4)\n  .out()"
+        },
+        {
+          "title": "slow colour changes",
+          "code": "osc(10, 0.1)\n  .color([1, 0.2, 0.6].fast(0.25), 0.5, [0.3, 1].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "two speeds in one patch",
+          "code": "osc([10, 30, 60].fast(4), 0.1)\n  .kaleid([3, 5].fast(0.5))\n  .out()"
+        },
+        {
+          "title": "fast and smooth together",
+          "code": "noise(3, 0.1)\n  .scale([1, 1.5, 0.8].fast(1.5).smooth())\n  .out()"
+        }
+      ],
+      "seeAlso": ["smooth", "ease", "offset", "bpm"],
       "syntaxType": "method",
       "returnType": "array"
     },
     "smooth": {
-      "description": "Smooth array",
-      "example": "smooth( speed = 1 )",
-      "params": [{ "name": "speed", "default": "1", "description": "Speed of array" }],
+      "description": "Glides between an array's values instead of jumping. At 1 it slides for the whole step; below 1 it holds each value and glides only for that part of the step.",
+      "params": [
+        {
+          "name": "smooth",
+          "default": "1",
+          "description": "How much of each step is spent gliding, from 0 to 1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "glide instead of jump",
+          "code": "shape(4, [0.2, 0.4, 0.3].smooth(), 0.01)\n  .out()"
+        },
+        {
+          "title": "short glides between holds",
+          "code": "osc([10, 40, 20].smooth(0.2), 0.1, 1)\n  .out()"
+        },
+        {
+          "title": "smooth colour",
+          "code": "solid([1, 0, 0.2].smooth(), [0.2, 0.8, 0.4].smooth(), 0.6)\n  .out()"
+        },
+        {
+          "title": "a slow turning sweep",
+          "code": "osc(20, 0.05)\n  .rotate([0, 1.5, 3].fast(0.25).smooth())\n  .out()"
+        }
+      ],
+      "seeAlso": ["ease", "fast", "offset"],
       "syntaxType": "method",
       "returnType": "array"
     },
     "ease": {
-      "description": "Ease array",
-      "example": "ease( ease = 'linear' )",
-      "params": [{ "name": "ease", "default": "linear", "description": "Easing function" }],
+      "description": "Glides between an array's values along a curve: a name such as 'easeInOutCubic', 'easeOutQuad' or 'sin', or your own function of t from 0 to 1. It turns smooth on.",
+      "params": [
+        {
+          "name": "ease",
+          "default": "'linear'",
+          "description": "An easing name (linear, easeIn/Out/InOut + Quad, Cubic, Quart or Quint, sin) or a function of t"
+        }
+      ],
+      "examples": [
+        {
+          "title": "ease in and out",
+          "code": "shape(4, [0.2, 0.5].ease('easeInOutCubic'), 0.01)\n  .out()"
+        },
+        {
+          "title": "a sine-shaped turn",
+          "code": "osc(20, 0.1)\n  .rotate([0, 1].ease('sin'))\n  .out()"
+        },
+        {
+          "title": "your own curve",
+          "code": "voronoi(5, 0.3)\n  .scale([1, 2].ease((t) => t * t * t))\n  .out()"
+        },
+        {
+          "title": "snap out, settle in",
+          "code": "shape(6, 0.3, 0.01)\n  .scrollX([-0.3, 0.3].ease('easeOutQuint').fast(2))\n  .out()"
+        }
+      ],
+      "seeAlso": ["smooth", "fast", "fit"],
       "syntaxType": "method",
       "returnType": "array"
     },
     "offset": {
-      "description": "Offset array",
-      "example": "offset( offset = 0.5 )",
-      "params": [{ "name": "offset", "default": "0.5", "description": "Offset of array" }],
+      "description": "Shifts an array along its cycle by part of one step, from 0 to 1, so two arrays with the same values change at different moments. Set it after .fit(), which drops it.",
+      "params": [
+        {
+          "name": "offset",
+          "default": "0.5",
+          "description": "How far along a step to shift, from 0 to 1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "two shapes out of step",
+          "code": "shape([3, 6], 0.25)\n  .scrollX(-0.2)\n  .add(shape([3, 6].offset(0.5), 0.25).scrollX(0.2))\n  .out()"
+        },
+        {
+          "title": "staggered colour channels",
+          "code": "osc(10, 0.1)\n  .color([1, 0].smooth(), 0.3, [1, 0].smooth().offset(0.5))\n  .out()"
+        },
+        {
+          "title": "call offset after fit",
+          "code": "osc(20, 0.1, 1)\n  .scale([0, 1, 2].fit(0.8, 1.6).offset(0.25))\n  .out()"
+        }
+      ],
+      "seeAlso": ["fast", "smooth", "fit"],
       "syntaxType": "method",
       "returnType": "array"
     },
     "fit": {
-      "description": "Fit array",
-      "example": "fit( low = 0, high = 1 )",
+      "description": "Returns a copy of the array stretched so its smallest value becomes low and its largest high, keeping fast, smooth and ease (not offset). Handy for reusing one pattern in different ranges.",
       "params": [
-        { "name": "low", "default": "0", "description": "Low value of array" },
-        { "name": "high", "default": "1", "description": "High value of array" }
+        {
+          "name": "low",
+          "default": "0",
+          "description": "What the smallest value becomes"
+        },
+        {
+          "name": "high",
+          "default": "1",
+          "description": "What the largest value becomes"
+        }
       ],
+      "examples": [
+        {
+          "title": "one pattern, two ranges",
+          "code": "const beat = [0, 1, 0.5, 1]\nosc(beat.fit(5, 40), 0.1)\n  .rotate(beat.fit(0, 0.5))\n  .out()"
+        },
+        {
+          "title": "a narrow colour range",
+          "code": "solid([3, 7, 2, 9].fit(0.2, 0.9), 0.3, 0.6)\n  .out()"
+        },
+        {
+          "title": "speed and smooth survive fit",
+          "code": "shape(4, [1, 2, 3].fast(2).smooth().fit(0.1, 0.4), 0.01)\n  .out()"
+        },
+        {
+          "title": "flip a pattern with low above high",
+          "code": "noise(3, 0.1)\n  .thresh([0, 1, 2].fit(0.7, 0.3))\n  .out()"
+        }
+      ],
+      "seeAlso": ["fast", "smooth", "offset"],
       "syntaxType": "method",
       "returnType": "array"
     },
     "fft": {
-      "description": "FFT",
-      "example": "a.fft = Array(4)",
+      "description": "a.fft[i] is how loud band i is right now, lowest band first: (loudness − cutoff) / scale, never below 0, so roughly 0 to 1. Read it in an arrow function, () => a.fft[0] * 2 + 0.1.",
       "params": [],
+      "examples": [
+        {
+          "title": "bass pulses a shape",
+          "code": "shape(4, () => a.fft[0] * 0.5 + 0.1, 0.01)\n  .out()"
+        },
+        {
+          "title": "a band for each parameter",
+          "code": "osc(() => a.fft[1] * 40 + 10, 0.1, () => a.fft[2] * 2)\n  .rotate(() => a.fft[3] * 0.5)\n  .scale(() => 1 + a.fft[0] * 0.5)\n  .out()"
+        },
+        {
+          "title": "hits push a feedback zoom",
+          "code": "src(o0)\n  .scale(() => 1 + a.fft[0] * 0.05)\n  .blend(osc(10, 0.1, 1).kaleid(4), 0.1)\n  .out()"
+        },
+        {
+          "title": "cap a jumpy band at 1",
+          "code": "noise(3, 0.1)\n  .thresh(() => Math.min(a.fft[2], 1) * 0.8)\n  .out()"
+        }
+      ],
+      "seeAlso": ["setBins", "setCutoff", "setScale", "show"],
       "syntaxType": "property",
       "returnType": "array"
     },
     "setSmooth": {
-      "description": "Set smoothness of FFT",
-      "example": "a.setSmooth( smooth = 0.4 )",
-      "params": [{ "name": "smooth", "default": "0.4", "description": "Smoothness of FFT" }],
+      "description": "Sets how much of its last value each band keeps every frame, from 0 to 1: 0 follows every hit, values near 1 glide slowly. It starts at 0.4.",
+      "params": [
+        {
+          "name": "smooth",
+          "default": "0.4",
+          "description": "How much of the last value to keep, from 0 to 1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "snappy for drums",
+          "code": "a.setSmooth(0)\nosc(10, 0.1, 1)\n  .invert(() => (a.fft[0] > 0.5 ? 1 : 0))\n  .out()"
+        },
+        {
+          "title": "a slow glide for pads",
+          "code": "a.setSmooth(0.9)\ngradient(0.5)\n  .hue(() => a.fft[2])\n  .out()"
+        },
+        {
+          "title": "watch the bands settle",
+          "code": "a.show()\na.setSmooth(0.7)\nnoise(3, 0.1)\n  .scale(() => 1 + a.fft[1])\n  .out()"
+        }
+      ],
+      "seeAlso": ["fft", "setCutoff", "show"],
       "syntaxType": "method",
       "returnType": "void"
     },
     "setCutoff": {
-      "description": "Set cutoff of FFT",
-      "example": "a.setCutoff(cutoff = 2)",
-      "params": [{ "name": "cutoff", "default": "2", "description": "Cutoff of FFT" }],
+      "description": "Sets how loud a band must be before a.fft moves off 0, for every band. Raise it to ignore hum and chatter, lower it for quiet sound.",
+      "params": [
+        {
+          "name": "cutoff",
+          "default": "2",
+          "description": "The loudness below which a band reads 0"
+        }
+      ],
+      "examples": [
+        {
+          "title": "ignore background hum",
+          "code": "a.setCutoff(4)\nshape(4, () => a.fft[0] * 0.4, 0.01)\n  .out()"
+        },
+        {
+          "title": "pick up quiet sound",
+          "code": "a.setCutoff(0.5)\nnoise(() => a.fft[2] * 10 + 2, 0.1)\n  .out()"
+        },
+        {
+          "title": "tune it with the bands showing",
+          "code": "a.show()\na.setCutoff(3)\nosc(20, 0.1, 1)\n  .modulate(voronoi(5), () => a.fft[1] * 0.5)\n  .out()"
+        }
+      ],
+      "seeAlso": ["setScale", "show", "fft"],
       "syntaxType": "method",
       "returnType": "void"
     },
     "setScale": {
-      "description": "Set scale of FFT",
-      "example": "a.setScale(scale = 10)",
-      "params": [{ "name": "scale", "default": "10", "description": "Scale of FFT" }],
+      "description": "Sets how much louder than the cutoff a band must get for a.fft to reach 1. Smaller makes everything react sooner and further; larger calms it down.",
+      "params": [
+        {
+          "name": "scale",
+          "default": "10",
+          "description": "The loudness above the cutoff that reads as 1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "more reaction from quiet music",
+          "code": "a.setScale(4)\nosc(20, 0.1, 1)\n  .kaleid(() => 2 + a.fft[0] * 6)\n  .out()"
+        },
+        {
+          "title": "calmer in a loud room",
+          "code": "a.setScale(20)\nvoronoi(5, () => a.fft[3] * 2)\n  .out()"
+        },
+        {
+          "title": "cutoff and scale together",
+          "code": "a.setCutoff(3)\na.setScale(6)\nshape(3, () => a.fft[0] * 0.5 + 0.1, 0.01)\n  .repeat(4, 4)\n  .out()"
+        }
+      ],
+      "seeAlso": ["setCutoff", "show", "fft"],
       "syntaxType": "method",
       "returnType": "void"
     },
     "show": {
-      "description": "Show FFT",
-      "example": "a.show()",
+      "description": "Draws the bands in a small box in the corner, each with a line at its cutoff and one at cutoff + scale, so you can tune them while the music plays. a.hide() puts it away.",
       "params": [],
+      "examples": [
+        {
+          "title": "see the bands while tuning",
+          "code": "a.show()\na.setCutoff(2)\na.setScale(8)\nshape(4, () => a.fft[0] * 0.5, 0.01)\n  .out()"
+        },
+        {
+          "title": "watch eight bands",
+          "code": "a.setBins(8)\na.show()\nosc(() => a.fft[7] * 50 + 10, 0.1)\n  .kaleid(() => 3 + a.fft[2] * 4)\n  .out()"
+        },
+        {
+          "title": "check the smoothing",
+          "code": "a.setSmooth(0.8)\na.show()\nvoronoi(5, 0.2)\n  .brightness(() => a.fft[1] * 0.5 - 0.2)\n  .out()"
+        }
+      ],
+      "seeAlso": ["setCutoff", "setScale", "setBins"],
       "syntaxType": "method",
       "returnType": "void"
     },
     "setBins": {
-      "description": "Set number of FFT bins",
-      "example": "a.setBins(bins = 4)",
-      "params": [{ "name": "bins", "default": "4", "description": "Number of FFT bins" }],
+      "description": "Sets how many bands the sound is split into, a.fft[0] to a.fft[n − 1], low to high. Fewer bands are steadier, more pick out separate sounds; it resets each band to the current cutoff, scale and smooth.",
+      "params": [
+        {
+          "name": "numBins",
+          "default": "4",
+          "description": "How many bands"
+        }
+      ],
+      "examples": [
+        {
+          "title": "two bands: lows and highs",
+          "code": "a.setBins(2)\nosc(() => a.fft[1] * 30 + 5, 0.1, 1)\n  .scale(() => 1 + a.fft[0])\n  .out()"
+        },
+        {
+          "title": "eight bands across one patch",
+          "code": "a.setBins(8)\nosc(10, 0.1, () => a.fft[6] * 2)\n  .kaleid(() => 3 + Math.floor(a.fft[1] * 5))\n  .modulate(noise(3), () => a.fft[4] * 0.3)\n  .out()"
+        },
+        {
+          "title": "one band for overall loudness",
+          "code": "a.setBins(1)\nshape(64, () => a.fft[0] * 0.6, 0.2)\n  .out()"
+        }
+      ],
+      "seeAlso": ["fft", "show", "setCutoff"],
       "syntaxType": "method",
       "returnType": "void"
+    },
+    "shift": {
+      "description": "Adds an amount to red, green, blue and alpha and wraps anything past 1 back to 0, so smooth ramps break into hard-edged colour bands. Push the colours above 1 first (with color) for many bands.",
+      "params": [
+        {
+          "name": "r",
+          "default": "0.5",
+          "description": "Added to red before it wraps: 0.5 moves it halfway round. 0–1"
+        },
+        {
+          "name": "g",
+          "default": "0",
+          "description": "Added to green before it wraps. 0–1"
+        },
+        {
+          "name": "b",
+          "default": "0",
+          "description": "Added to blue before it wraps. 0–1"
+        },
+        {
+          "name": "a",
+          "default": "0",
+          "description": "Added to alpha, which wraps too: an opaque picture ends up with alpha a, which matters only when layering. 0–1"
+        }
+      ],
+      "examples": [
+        {
+          "title": "wrap the reds",
+          "code": "osc(10, 0.1, 1)\n  .shift(0.5)\n  .out()"
+        },
+        {
+          "title": "colour contours from noise",
+          "code": "noise(2, 0.1)\n  .color(3, 2, 4)\n  .shift(0.2, 0.5, 0.8)\n  .out()"
+        },
+        {
+          "title": "shift on the beat",
+          "code": "osc(30, 0.1, 1.5)\n  .kaleid(4)\n  .shift([0, 0.25, 0.5].fast(0.5), 0, [0.5, 0].fast(0.25))\n  .out()"
+        },
+        {
+          "title": "bands that keep cycling",
+          "code": "noise(1.5, 0.05)\n  .modulateScale(osc(3, 0.1), 0.5)\n  .color(4, 3, 2)\n  .shift(() => time * 0.05, 0.3, 0.6)\n  .kaleid(6)\n  .out()"
+        }
+      ],
+      "seeAlso": ["colorama", "hue", "posterize"],
+      "syntaxType": "method",
+      "returnType": "texture"
     }
   }
 }

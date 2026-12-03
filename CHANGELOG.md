@@ -14,6 +14,13 @@ version and the desktop app share one version number; see
   [hydraflow](https://hydraflow.d17e.dev/), HYDRACTRL's sibling for playing
   hydra with boxes and wires instead of code: a good first step for anyone
   new to hydra or wary of code.
+- **Hydra docs**: a docs button in the editor's title bar, and F1 or
+  Alt/⌥+H opens the docs on the function under the cursor. The functions are
+  a tree on the left with a filter (arrow keys step through it), and every
+  function has three to six examples, each with run, insert and copy. Run
+  shows the example in a small preview of its own, so the sketch keeps
+  playing. `shift` is documented now, and parameters carry hydra's own names
+  and defaults.
 
 ## [1.2.2] - 2026-11-13
 
