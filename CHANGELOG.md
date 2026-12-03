@@ -15,6 +15,11 @@ version and the desktop app share one version number; see
   hydra with boxes and wires instead of code: a good first step for anyone
   new to hydra or wary of code.
 
+### Changed
+
+- The feedback panel is taller, so the contact form's new spam check and its
+  send button both fit without scrolling.
+
 ## [1.2.2] - 2026-11-13
 
 Choose the audio input `a.fft` listens to, a quieter code overlay, and setup

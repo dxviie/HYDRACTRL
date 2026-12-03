@@ -186,7 +186,7 @@ export function createFeedbackPlugin() {
         // The form keeps its own dark background, whatever the theme
         const formBox = document.createElement("div");
         formBox.style.position = "relative";
-        formBox.style.height = "390px";
+        formBox.style.height = "460px";
         formBox.style.maxHeight = "calc(90vh - 120px)";
         formBox.style.borderRadius = "4px";
         formBox.style.overflow = "hidden";
