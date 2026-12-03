@@ -108,6 +108,10 @@ main {
   gap: 8px;
 }
 
+.row .grow {
+  flex: 1;
+}
+
 .times {
   color: var(--text-faint);
 }

@@ -5,27 +5,12 @@ import { validateSettings } from "./settings.js";
 
 const silentLog = { info() {}, warn() {}, error() {}, child: () => silentLog };
 
-class FakePreview extends EventEmitter {
-  constructor() {
-    super();
-    this.destroyed = false;
-  }
-  isDestroyed() {
-    return this.destroyed;
-  }
-  close() {
-    this.destroyed = true;
-    this.emit("closed");
-  }
-}
-
 class FakeBridge extends EventEmitter {
   constructor(options) {
     super();
     this.options = options;
     this.disposed = false;
     this.resized = [];
-    this.previewWindow = options.preview?.enabled ? new FakePreview() : null;
     this.renderWindow = { webContents: new EventEmitter() };
     this.failResize = false;
     this.forwards = [];
@@ -37,12 +22,6 @@ class FakeBridge extends EventEmitter {
   resize(width, height) {
     if (this.failResize) throw new Error("resize failed");
     this.resized.push([width, height]);
-  }
-  openPreview() {
-    if (!this.previewWindow || this.previewWindow.destroyed) this.previewWindow = new FakePreview();
-  }
-  closePreview() {
-    this.previewWindow?.close();
   }
   forwardFrames(target, options) {
     const entry = { target, options, disposed: false };
@@ -190,7 +169,7 @@ describe("createOutputManager", () => {
       createBridge: () =>
         new Promise((resolve) => {
           resolveCreate = () => {
-            const bridge = new FakeBridge({ preview: { enabled: false } });
+            const bridge = new FakeBridge({});
             bridges.push(bridge);
             resolve(bridge);
           };
@@ -209,7 +188,7 @@ describe("createOutputManager", () => {
     expect(manager.getStatus().state).toBe("stopped");
   });
 
-  test("resizes in place, restarts for name or frame rate, toggles preview", async () => {
+  test("resizes in place, restarts for name or frame rate", async () => {
     const { manager, bridges, setSettings } = setup();
     await manager.start();
 
@@ -225,13 +204,12 @@ describe("createOutputManager", () => {
     expect(bridges[0].disposed).toBe(true);
     expect(bridges[1].options.frameRate).toBe(30);
     expect(manager.getStatus().state).toBe("running");
+  });
 
-    change = setSettings({ preview: true });
-    await manager.applySettings(change.next, change.changed);
-    expect(manager.getStatus().previewOpen).toBe(true);
-    change = setSettings({ preview: false });
-    await manager.applySettings(change.next, change.changed);
-    expect(manager.getStatus().previewOpen).toBe(false);
+  test("never opens the bridge's own preview window, which writes over the picture", async () => {
+    const { manager, bridges } = setup();
+    await manager.start();
+    expect(bridges[0].options.preview).toEqual({ enabled: false });
   });
 
   test("a failed resize falls back to a restart", async () => {
@@ -251,30 +229,6 @@ describe("createOutputManager", () => {
     expect(bridges).toHaveLength(0);
     expect(manager.getStatus().name).toBe("Club");
     expect(manager.getStatus().state).toBe("stopped");
-  });
-
-  test("the user closing the preview window is reported", async () => {
-    const closed = [];
-    let current = validateSettings({ output: { preview: true } }).output;
-    const bridges = [];
-    const manager = createOutputManager({
-      createBridge: async (options) => {
-        const bridge = new FakeBridge(options);
-        bridges.push(bridge);
-        return bridge;
-      },
-      availability: { available: true, protocol: "Syphon", reason: null },
-      getRendererUrl: () => "http://127.0.0.1:3000",
-      getSettings: () => current,
-      onPreviewClosed: () => closed.push(true),
-      log: silentLog,
-    });
-    await manager.start();
-    expect(manager.getStatus().previewOpen).toBe(true);
-    bridges[0].previewWindow.close();
-    expect(manager.getStatus().previewOpen).toBe(false);
-    expect(closed).toHaveLength(1);
-    current = { ...current, preview: false };
   });
 
   test("restarts after a render process crash and stops after repeated crashes", async () => {
@@ -343,6 +297,33 @@ describe("createOutputManager", () => {
     manager.stop();
     expect(manager.getStatus().mirror).toBe(false);
     expect(bridges[1].liveForwards()).toHaveLength(0);
+  });
+
+  test("forwards frames to the output window and the interface side by side", async () => {
+    const { manager, bridges, setSettings } = setup();
+    const interfaceContents = { id: 1 };
+    const windowContents = { id: 2 };
+    manager.setMirrorTarget(interfaceContents);
+    await manager.start();
+    manager.setFrameTarget("outputWindow", windowContents);
+    expect(bridges[0].liveForwards().map((f) => f.target)).toEqual([
+      interfaceContents,
+      windowContents,
+    ]);
+    expect(manager.getStatus()).toMatchObject({ mirror: true, outputWindow: true });
+
+    // A restart forwards to both again
+    const { next, changed } = setSettings({ name: "Stage" });
+    await manager.applySettings(next, changed);
+    expect(bridges[1].liveForwards().map((f) => f.target)).toEqual([
+      interfaceContents,
+      windowContents,
+    ]);
+
+    // Closing the output window leaves the interface's frames alone
+    manager.setFrameTarget("outputWindow", null);
+    expect(bridges[1].liveForwards().map((f) => f.target)).toEqual([interfaceContents]);
+    expect(manager.getStatus()).toMatchObject({ mirror: true, outputWindow: false });
   });
 
   test("an interface window that can't take frames is not forwarded to", async () => {

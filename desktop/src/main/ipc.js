@@ -25,6 +25,8 @@ export const IPC = Object.freeze({
   chooseMediaFolder: "desktop:choose-media-folder",
   /** The interface asks for (true) or lets go of (false) the output's frames. */
   setMirror: "desktop:set-mirror",
+  /** The output window's page is ready for the output's frames. */
+  outputWindowReady: "desktop:output-window-ready",
   /** Push channel: the full app state, on every change. */
   state: "desktop:state",
   /** Push channel: ask the settings window to focus a section. */

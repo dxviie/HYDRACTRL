@@ -56,11 +56,15 @@
         <select id="frameRate"></select>
         <p class="hint">Changing it restarts the output.</p>
       </div>
-      <label class="switch">
-        <input type="checkbox" id="preview">
-        <span class="track"></span>
-        <span class="label">Show preview window<small>A window with the exact frames being shared.</small></span>
-      </label>
+      <div class="field" id="section-outputWindow">
+        <label for="outputWindow">Output window</label>
+        <div class="row">
+          <select id="outputWindow" class="grow"></select>
+          <button class="small" id="match-display" hidden>Match resolution</button>
+        </div>
+        <p class="hint" id="output-window-hint">The frames being shared, with nothing on top: in a window of their own, or filling a display such as a projector. Press Esc on a fullscreen output window to bring it back to a window.</p>
+        <div class="error-box" id="output-window-warning" hidden></div>
+      </div>
       <label class="switch">
         <input type="checkbox" id="includeAlpha">
         <span class="track"></span>
