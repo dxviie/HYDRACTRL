@@ -33,6 +33,9 @@ The app is an Electron shell around the regular HYDRACTRL server:
 - When the output is stopped or restarting, or its frames stop coming, the
   interface renders on its own again with the last sketch that worked, and
   switches back once the output runs.
+- The output window gets the same frames, forwarded the same way, and shows
+  them with nothing on top: in a window of its own, or fullscreen on a
+  display of your choice, such as a projector on HDMI.
 
 Everything the web version does still works: MIDI, the breakout window,
 `s0.initCam()` and `s0.initScreen()`. Your own images and videos come from the
@@ -81,11 +84,41 @@ The **Output** menu (and the settings window, `Cmd/Ctrl+,`) controls:
 | Resolution | 720p, 1080p, 1440p, 4K or a custom size. Applied live. |
 | Frame rate | 24 to 120 fps. Changing it restarts the output. |
 | Sender name | The name other apps see. Changing it restarts the output. |
-| Preview window | A window with the exact frames being shared. Off by default. |
+| Output window | The frames being shared, with nothing on top: off, in a window, or fullscreen on one of the connected displays (see [Output window](#output-window)). Off by default. |
 | Include alpha | Per-pixel alpha for overlay compositing. Off by default. |
 | Show Code on Output | Draws your code over the visuals on the output as you type it, with the scenes and slots (Output menu only). Set its blend mode and opacity in the interface's system panel, under CODE OVERLAY. Off by default. |
 | Start output at launch | On by default. |
 | Allow network access | Lets OBS or TouchDesigner on another computer reach the server and its `/output` page. Off by default; applies on the next launch. |
+
+### Output window
+
+**Output › Output Window** shows the output's own frames, the ones Resolume
+or MadMapper receive, without anything on top: no text, no cursor, black
+around the picture when its shape differs from the window's.
+
+- **In a Window** opens a window you can move and resize. It comes back where
+  you left it.
+- **Fullscreen on …** fills one of the connected displays: a projector, a
+  screen on HDMI, or your laptop's own. The display is remembered by its id
+  and its name, so it is found again after a restart or when it is plugged
+  into another port. While it isn't connected, the output window shows in a
+  window instead, and goes back to fullscreen when the display returns.
+- Press `Esc` on a fullscreen output window to bring it back to a window, and
+  close it to switch it off. On the display the interface is on, the output
+  window covers the interface and takes the keyboard, so `Esc` works there.
+- **Match Output Resolution to …** sets the output's resolution to the
+  display's, so every pixel of the output lands on one of the display's.
+  Choosing a display never changes the resolution by itself: that is what
+  your other apps receive too.
+- On macOS the window floats above the menu bar and the Dock of its display
+  rather than taking a fullscreen Space of its own, so the other displays
+  stay as they are and it stays up while another app is in front. On
+  Windows it uses the system's fullscreen on the chosen monitor.
+- It needs the output: on Linux there is none. While the output is stopped,
+  the window stays black.
+
+It replaces the preview window earlier versions had: if that was on, the
+output window opens in a window.
 
 Settings live in the app's data folder (`Application Support/HYDRACTRL` on
 macOS, `%APPDATA%\HYDRACTRL` on Windows) next to the log file, which the
@@ -172,17 +205,20 @@ desktop/
     index.js         wiring: single instance, lifecycle, IPC, menu, broadcast
     ipc.js           the IPC handlers the windows call
     server.js        find or spawn the HYDRACTRL server, restart with backoff
-    output.js        Syphon/Spout bridge lifecycle and status
+    output.js        Syphon/Spout bridge lifecycle and status, frames to the windows
+    outputWindow.js  the output window: in a window or fullscreen on a display
+    displays.js      the displays, named and found again
     media.js         copy dropped images and videos into the media folder
     settings.js      defaults, validation, atomic JSON store
     security.js      permissions, navigation and popup policy
     windows.js       main + settings windows, crash recovery
-    windowState.js   main window bounds, kept on a connected screen
+    windowState.js   window bounds, kept on a connected screen
     menu.js          application menu template
     config.js        dev vs packaged paths and server command
     log.js           rotating file logger
-  src/preload/     the window.hydractrlDesktop bridge (sandboxed)
-  src/renderer/    loading screen and settings window
+  src/preload/     the window.hydractrlDesktop bridge, and the output
+                   window's, which only takes frames (sandboxed)
+  src/renderer/    loading screen, settings window and output window
   scripts/         server compile + electron-builder hooks
   resources/       icon and macOS entitlements
 ```

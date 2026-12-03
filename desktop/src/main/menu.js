@@ -3,6 +3,7 @@
  * actions, returns a template for Menu.buildFromTemplate. Rebuilt whenever
  * the output state or settings change so checkmarks always tell the truth.
  */
+import { findDisplay, rememberDisplay } from "./displays.js";
 import { FRAME_RATES, RESOLUTION_PRESETS, presetLabel } from "./settings.js";
 
 export const LINKS = Object.freeze({
@@ -19,6 +20,70 @@ export function outputToggleLabel(output) {
   if (output.state === "running") return "Stop Output";
   if (output.state === "starting") return "Starting Output…";
   return "Start Output";
+}
+
+/**
+ * The Output Window submenu: off, in a window, or fullscreen on one of the
+ * connected displays (one radio group), then a way to match the output's
+ * resolution to the display it fills.
+ */
+export function outputWindowItems(state, actions) {
+  const { output, settings } = state;
+  const displays = state.displays ?? [];
+  const chosen = settings.outputWindow;
+  const enabled = Boolean(output.available);
+  const target = chosen.mode === "fullscreen" ? findDisplay(displays, chosen) : null;
+  const items = [
+    {
+      label: "Off",
+      type: "radio",
+      checked: chosen.mode === "off",
+      enabled,
+      click: () => actions.setOutputWindow({ mode: "off" }),
+    },
+    {
+      label: "In a Window",
+      type: "radio",
+      checked: chosen.mode === "windowed",
+      enabled,
+      click: () => actions.setOutputWindow({ mode: "windowed" }),
+    },
+  ];
+  for (const display of displays) {
+    items.push({
+      label:
+        `Fullscreen on ${display.name}  ${display.width}×${display.height}` +
+        (display.interface ? "  (covers the interface)" : ""),
+      type: "radio",
+      checked: target?.id === display.id,
+      enabled,
+      click: () => actions.setOutputWindow({ mode: "fullscreen", ...rememberDisplay(display) }),
+    });
+  }
+  if (chosen.mode === "fullscreen" && !target) {
+    items.push({
+      label: `Fullscreen on ${chosen.displayName || "a display"} (not connected)`,
+      type: "radio",
+      checked: true,
+      enabled: false,
+    });
+  }
+  if (target) {
+    const size = `${target.width}×${target.height}`;
+    const matches =
+      target.width === settings.output.width && target.height === settings.output.height;
+    items.push(
+      { type: "separator" },
+      {
+        label: matches
+          ? `Output Resolution Matches ${target.name}  ${size}`
+          : `Match Output Resolution to ${target.name}  ${size}`,
+        enabled: enabled && !matches,
+        click: () => actions.setResolution(target.width, target.height),
+      },
+    );
+  }
+  return items;
 }
 
 export function buildMenuTemplate({ platform, appName, state, actions }) {
@@ -78,6 +143,7 @@ export function buildMenuTemplate({ platform, appName, state, actions }) {
       { type: "separator" },
       { label: "Resolution", submenu: resolutionItems },
       { label: "Frame Rate", submenu: frameRateItems },
+      { label: "Output Window", submenu: outputWindowItems(state, actions) },
       { type: "separator" },
       {
         // The interface sets its blend mode and opacity (system panel)
@@ -85,12 +151,6 @@ export function buildMenuTemplate({ platform, appName, state, actions }) {
         type: "checkbox",
         checked: settings.codeOverlay.visible,
         click: (item) => actions.setCodeOverlay(item.checked),
-      },
-      {
-        label: "Show Preview Window",
-        type: "checkbox",
-        checked: settings.output.preview,
-        click: (item) => actions.setPreview(item.checked),
       },
       {
         label: "Include Alpha Channel",

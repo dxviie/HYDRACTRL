@@ -18,6 +18,12 @@ export const RESOLUTION_PRESETS = Object.freeze([
 export const FRAME_RATES = Object.freeze([24, 25, 30, 50, 60, 120]);
 
 /**
+ * Where the output window shows the shared frames: nowhere, in a window of
+ * its own, or filling a display (a projector, a second screen).
+ */
+export const OUTPUT_WINDOW_MODES = Object.freeze(["off", "windowed", "fullscreen"]);
+
+/**
  * The code overlay's blend modes (CSS mix-blend-mode), the same list as the
  * interface's (BLEND_MODES in src/client/core/codeOverlay.js, kept equal by a test).
  */
@@ -49,6 +55,7 @@ export const LIMITS = Object.freeze({
   maxPort: 65535,
   maxNameLength: 64,
   maxPathLength: 4096,
+  maxDisplayNameLength: 128,
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -59,7 +66,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
     height: 1080,
     frameRate: 60,
     includeAlpha: false,
-    preview: false,
+  }),
+  // The output's frames in a window of their own, nothing on top; fullscreen
+  // on the display remembered by its id, or by its name when the id changed
+  outputWindow: Object.freeze({
+    mode: "off",
+    displayId: "",
+    displayName: "",
   }),
   server: Object.freeze({
     port: 3000,
@@ -116,6 +129,29 @@ function toName(value, fallback) {
   return cleaned.slice(0, LIMITS.maxNameLength);
 }
 
+/** An Electron display id, as a string: "" for none. */
+function toDisplayId(value, fallback) {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+  if (typeof value === "string" && /^\d{0,20}$/.test(value)) return value;
+  return fallback;
+}
+
+/** A display's name as the system gives it: "" when it has none. */
+function toDisplayName(value, fallback) {
+  if (typeof value !== "string") return fallback;
+  return withoutControlCharacters(value).trim().slice(0, LIMITS.maxDisplayNameLength);
+}
+
+/**
+ * The output window's mode. Settings written before it existed had the
+ * texture bridge's preview window instead, which it replaces.
+ */
+function toOutputWindowMode(outputWindow, output, fallback) {
+  if (OUTPUT_WINDOW_MODES.includes(outputWindow.mode)) return outputWindow.mode;
+  if (output.preview === true) return "windowed";
+  return fallback;
+}
+
 /** An absolute folder path, or "" for the default folder. */
 function toFolder(value, fallback) {
   if (typeof value !== "string") return fallback;
@@ -136,6 +172,8 @@ export function validateSettings(input, base = DEFAULT_SETTINGS) {
   const server = raw.server && typeof raw.server === "object" ? raw.server : {};
   const media = raw.media && typeof raw.media === "object" ? raw.media : {};
   const codeOverlay = raw.codeOverlay && typeof raw.codeOverlay === "object" ? raw.codeOverlay : {};
+  const outputWindow =
+    raw.outputWindow && typeof raw.outputWindow === "object" ? raw.outputWindow : {};
   return {
     output: {
       autoStart: toBool(output.autoStart, base.output.autoStart),
@@ -149,7 +187,11 @@ export function validateSettings(input, base = DEFAULT_SETTINGS) {
         base.output.frameRate,
       ),
       includeAlpha: toBool(output.includeAlpha, base.output.includeAlpha),
-      preview: toBool(output.preview, base.output.preview),
+    },
+    outputWindow: {
+      mode: toOutputWindowMode(outputWindow, output, base.outputWindow.mode),
+      displayId: toDisplayId(outputWindow.displayId, base.outputWindow.displayId),
+      displayName: toDisplayName(outputWindow.displayName, base.outputWindow.displayName),
     },
     server: {
       port: clampInt(server.port, LIMITS.minPort, LIMITS.maxPort, base.server.port),
