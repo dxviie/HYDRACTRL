@@ -49,7 +49,7 @@ version and the desktop app share one version number; see
   [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
 - In a sketch longer than the editor, the editor scrolls to the cursor
   again, and the suggestions show wherever it is (ported from Antonio
-  Moreno's work in #28).
+  Moreno's [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
 - The parameter hint goes away when you click outside the editor.
 
 ## [1.2.2] - 2026-11-13
