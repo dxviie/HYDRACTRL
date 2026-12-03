@@ -49,6 +49,14 @@ version and the desktop app share one version number; see
   hydra's own (ported from Antonio Moreno's
   [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
 
+### Changed
+
+- The feedback panel is taller, so the contact form's new spam check and its
+  send button both fit without scrolling.
+- The output window replaces the desktop app's preview window, which showed
+  its frame rate in green over the picture. If the preview window was on,
+  the output window opens in a window.
+
 ### Fixed
 
 - Undo and redo stay in their tab: undo in Setup no longer brings the
@@ -59,14 +67,6 @@ version and the desktop app share one version number; see
   again, and the suggestions show wherever it is (ported from Antonio
   Moreno's [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
 - The parameter hint goes away when you click outside the editor.
-
-### Changed
-
-- The feedback panel is taller, so the contact form's new spam check and its
-  send button both fit without scrolling.
-- The output window replaces the desktop app's preview window, which showed
-  its frame rate in green over the picture. If the preview window was on,
-  the output window opens in a window.
 
 ## [1.2.2] - 2026-11-13
 
