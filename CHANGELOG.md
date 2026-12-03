@@ -22,6 +22,32 @@ version and the desktop app share one version number; see
   [hydraflow](https://hydraflow.d17e.dev/), HYDRACTRL's sibling for playing
   hydra with boxes and wires instead of code: a good first step for anyone
   new to hydra or wary of code.
+- **Hydra docs**: a docs button in the editor's title bar, and F1 or
+  Alt/⌥+H opens the docs on the function under the cursor. The functions are
+  a tree on the left with a filter (arrow keys step through it), and every
+  function has three to six examples, each with run, insert and copy. Run
+  shows the example in a small preview of its own, so the sketch keeps
+  playing. An example that needs a camera, a screen or a file says so on a
+  tag that turns red when a click can't start it, and shows why when it
+  fails (camera blocked, none found, no video at that address). `shift` is
+  documented now, and parameters carry hydra's own names and defaults.
+- **Smarter autocomplete**: suggestions fit where the cursor is. After a
+  chain's dot it offers what chains take (and opens on the dot itself), after
+  `a.` the audio, after `s0.` the ways to open an input, after an array its
+  helpers, inside `.out(` the outputs, inside `.ease("` the easings, and at
+  the start of a line what starts one, including names your sketch made,
+  the XY pad's `nanoX` and `nanoY`, and `Math`. Nothing pops up in comments or strings. Letters can be skipped
+  (`modr` finds `modulateRotate`), common functions come first, and the list
+  is grouped by kind. Accepting a function writes `name()` with the cursor
+  inside, and a hint above the line shows its parameters, the current one
+  marked, with what it does.
+- The hint and the suggestions know the functions your code makes, in both
+  tabs and before it runs: a helper in Setup such as
+  `const clamp = (value, min, max) => …` shows its parameters in the sketch,
+  with what a `/** … @param min - lowest it goes */` comment above it says,
+  and functions registered with `setFunction` are offered and hinted like
+  hydra's own (ported from Antonio Moreno's
+  [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
 
 ### Changed
 
@@ -30,6 +56,17 @@ version and the desktop app share one version number; see
 - The output window replaces the desktop app's preview window, which showed
   its frame rate in green over the picture. If the preview window was on,
   the output window opens in a window.
+
+### Fixed
+
+- Undo and redo stay in their tab: undo in Setup no longer brings the
+  sketch's code into it (or the other way round), which could end up saving
+  Setup into a scene slot (ported from Antonio Moreno's
+  [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
+- In a sketch longer than the editor, the editor scrolls to the cursor
+  again, and the suggestions show wherever it is (ported from Antonio
+  Moreno's [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
+- The parameter hint goes away when you click outside the editor.
 
 ## [1.2.2] - 2026-11-13
 

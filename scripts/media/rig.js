@@ -19,7 +19,15 @@ const LAUNCH = {
   executablePath: process.env.CHROMIUM || undefined,
   // Software WebGL: slow, but it renders the same everywhere, and speed doesn't
   // matter on the virtual clock
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  // and a stand-in microphone, allowed without asking, so the audio input
+  // shows listening rather than "Can't listen" (page/beat.js feeds the beat)
+  args: [
+    "--use-gl=angle",
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--use-fake-device-for-media-stream",
+    "--use-fake-ui-for-media-stream",
+  ],
 };
 
 const scratch = mkdtempSync(join(tmpdir(), "hydractrl-media-"));
@@ -63,6 +71,7 @@ export async function openApp(
   });
   await context.addInitScript({ path: join(PAGE_DIR, "clock.js") });
   await context.addInitScript({ path: join(PAGE_DIR, "cursor.js") });
+  await context.addInitScript({ path: join(PAGE_DIR, "microphone.js") });
   if (midi) await context.addInitScript({ path: join(PAGE_DIR, "midi.js") });
   await context.addInitScript((seed) => {
     // Once per tab, so the app's own writes survive in-page navigation

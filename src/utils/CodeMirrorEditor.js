@@ -3,18 +3,19 @@
  * Uses CodeMirror 6 with JavaScript mode for syntax highlighting
  */
 
-import { CompletionContext, autocompletion, startCompletion } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { autocompletion, startCompletion } from "@codemirror/autocomplete";
+import { defaultKeymap, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { Compartment, EditorState } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { monokai } from "@uiw/codemirror-theme-monokai";
 import { solarizedDark } from "@uiw/codemirror-theme-solarized";
-import hydraData from "../data/hydra-functions.json" assert { type: "json" };
 import { insertLines } from "./editorInsert.js";
 import { lightEditorTheme, popEditorTheme } from "./editorThemes.js";
+import { hydraCallHelp, hydraCompletionSource, otherTab } from "./hydraCompletion.js";
 import { flashCode, runFlash } from "./runFlash.js";
+import { createTabHistory } from "./tabHistory.js";
 
 // Language compartment for JavaScript with Hydra extensions
 const languageCompartment = new Compartment();
@@ -69,138 +70,6 @@ const hydraTheme = EditorView.theme({
     fontSize: "12px",
   },
 });
-
-// Generate hydraFunctions from shared JSON data, converting params array to params array of strings for backward compatibility
-const hydraFunctions = Object.fromEntries(
-  Object.entries(hydraData.functions).map(([name, func]) => [
-    name,
-    {
-      description: func.description,
-      params: func.params.map((param) =>
-        param.default ? `${param.name} = ${param.default}` : param.name,
-      ),
-      example: func.example,
-    },
-  ]),
-);
-
-// Add some P5 related functions that aren't in the JSON data
-const p5Functions = {
-  draw: {
-    description: "P5 draw function",
-    params: [],
-  },
-  setup: {
-    description: "P5 setup function",
-    params: [],
-  },
-  mousePressed: {
-    description: "P5 mousePressed event function",
-    params: [],
-  },
-  mouseReleased: {
-    description: "P5 mouseReleased event function",
-    params: [],
-  },
-  mouseMoved: {
-    description: "P5 mouseMoved event function",
-    params: [],
-  },
-};
-
-// Merge hydra functions with P5 functions
-Object.assign(hydraFunctions, p5Functions);
-
-// Create a list of Hydra functions for syntax highlighting
-const hydraKeywords = Object.keys(hydraFunctions);
-
-/**
- * Provide Hydra-specific autocompletions
- * @param {CompletionContext} context - The CodeMirror completion context
- * @returns {Array} Completion options
- */
-function hydraCompletions(context) {
-  // Check for function names
-  const functionMatch = context.matchBefore(/\w*$/);
-  if (functionMatch.from === functionMatch.to && !context.explicit) {
-    return null;
-  }
-
-  // Generate completions for Hydra function names
-  const matchText = functionMatch.text.toLowerCase();
-  const completions = Object.keys(hydraFunctions)
-    .filter((keyword) => keyword.toLowerCase().startsWith(matchText))
-    .map((keyword) => {
-      const funcData = hydraFunctions[keyword];
-      const paramInfo = funcData.params.length > 0 ? `(${funcData.params.join(", ")})` : "()";
-
-      return {
-        label: keyword,
-        type: "function",
-        detail: paramInfo,
-        info: `${funcData.description}`,
-        apply: keyword + "(", // Add opening parenthesis for function call
-        boost: 1,
-      };
-    });
-
-  // Check for method chaining (like .color(), .rotate(), etc.)
-  const methodMatch = context.matchBefore(/\.\w*$/);
-  if (methodMatch && methodMatch.from !== methodMatch.to) {
-    const methodText = methodMatch.text.substring(1).toLowerCase(); // Remove the dot
-    const methodCompletions = Object.keys(hydraFunctions)
-      .filter((keyword) => {
-        // Use syntaxType from JSON data if available, otherwise use legacy exclusion list
-        const funcData = hydraData.functions[keyword];
-        const isMethodOrChainable = funcData
-          ? funcData.syntaxType === "method" || funcData.syntaxType === "property"
-          : // Legacy fallback: exclude known source functions
-            !(
-              keyword === "osc" ||
-              keyword === "noise" ||
-              keyword === "voronoi" ||
-              keyword === "shape" ||
-              keyword === "gradient" ||
-              keyword === "src" ||
-              keyword === "solid"
-            );
-
-        return isMethodOrChainable && keyword.toLowerCase().startsWith(methodText);
-      })
-      .map((keyword) => {
-        const funcData = hydraFunctions[keyword];
-        const paramInfo = funcData.params.length > 0 ? `(${funcData.params.join(", ")})` : "()";
-
-        return {
-          label: keyword,
-          type: "method",
-          detail: paramInfo,
-          info: `${funcData.description} \n\nExample: ${funcData.example} `,
-          apply: keyword + "(", // Add opening parenthesis for function call
-          boost: 1,
-        };
-      });
-
-    if (methodCompletions.length) {
-      return {
-        from: methodMatch.from + 1, // +1 to account for the dot
-        options: methodCompletions,
-        validFor: /^\w*$/,
-      };
-    }
-  }
-
-  // Return function name completions if any match
-  if (completions.length) {
-    return {
-      from: functionMatch.from,
-      options: completions,
-      validFor: /^\w*$/,
-    };
-  }
-
-  return null;
-}
 
 // Set on the editor while files are dragged over it (styles.css)
 const FILE_DROP_CLASS = "cm-file-drop-target";
@@ -320,6 +189,11 @@ export function createCodeMirrorEditor(container, initialCode = "") {
     return themeMapping.default;
   }
 
+  // Undo and redo for each tab on its own (Sketch, Setup)
+  const tabHistory = createTabHistory();
+  // The editor object below, once made: the tabs add getTabCode to it
+  let editor = null;
+
   // Create initial editor state
   const startState = EditorState.create({
     doc: initialCode,
@@ -328,7 +202,7 @@ export function createCodeMirrorEditor(container, initialCode = "") {
       highlightActiveLineGutter(),
       // Our custom Ctrl+Enter keymap comes first for highest priority
       ctrlEnterKeymap,
-      history(), // Add history extension
+      tabHistory.extension,
       keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
       languageCompartment.of(javascript()),
       hydraTheme, // Base editor styling
@@ -338,13 +212,21 @@ export function createCodeMirrorEditor(container, initialCode = "") {
       runFlash(), // The code lights up for a moment when it runs
       notifyUpdates,
       preventCtrlEnterHandler, // Add our custom handler
-      // Add autocompletion with custom Hydra completions
+      // Suggestions that know where the cursor is, and each call's parameters
       autocompletion({
-        override: [hydraCompletions],
+        override: [hydraCompletionSource],
         activateOnTyping: true,
         defaultKeymap: true,
         icons: true,
         closeOnBlur: true,
+      }),
+      hydraCallHelp,
+      // The tab not shown, whose helpers the hint and suggestions know too
+      otherTab.of(() => {
+        const tab = editor?.getCurrentTab?.();
+        if (!tab || typeof editor.getTabCode !== "function") return null;
+        const other = tab === "setup" ? "main" : "setup";
+        return { tab: other, code: editor.getTabCode(other) };
       }),
     ],
   });
@@ -375,12 +257,16 @@ export function createCodeMirrorEditor(container, initialCode = "") {
   themeObserver.observe(document.body, { attributes: true });
 
   // Create an object to simplify the integration
-  const editor = {
+  editor = {
     getCode: () => view.state.doc.toString(),
     setCode: (code) => {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: code },
       });
+    },
+    // Show another tab's code, each tab with its own undo history
+    switchTab: (from, to, code) => {
+      view.dispatch(tabHistory.switchTab(view.state, from, to, code));
     },
     focus: () => view.focus(),
     // The cursor, as offsets into the code: { anchor, head }
@@ -403,6 +289,13 @@ export function createCodeMirrorEditor(container, initialCode = "") {
     // Take files dropped on the editor instead of pasting them (the desktop
     // app's media drops). Returns a function that stops it.
     handleFileDrops: (handler) => watchFileDrops(view, handler),
+    // The name under the cursor (or just before it), for help on it: "osc"
+    // with the cursor in or right after `osc(`; null on spaces and symbols
+    wordAtCursor: () => {
+      const { head } = view.state.selection.main;
+      const word = view.state.wordAt(head) ?? (head > 0 ? view.state.wordAt(head - 1) : null);
+      return word ? view.state.sliceDoc(word.from, word.to) : null;
+    },
     // Put lines of code near `pos`, where they don't split a statement
     insertLines: (pos, lines) => view.dispatch(insertLines(view.state, pos, lines)),
     // Add method to manually update theme

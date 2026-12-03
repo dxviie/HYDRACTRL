@@ -797,13 +797,39 @@ async function init() {
       // Create the stats panel using our simple implementation
       statsPanel = createStatsPanel({ midi: !tablet, breakout: !tablet });
 
-      // Create the documentation panel (hidden by default)
-      docPanel = createDocPanel();
-
-      // Connect the docs button to toggle the documentation panel
-      statsPanel.docsButton.addEventListener("click", () => {
-        docPanel.toggle();
+      // Create the documentation panel (hidden by default). Its examples go
+      // into the open tab at the cursor, between statements.
+      const codeEditor = editor._editor;
+      docPanel = createDocPanel({
+        insert: (code) => {
+          const { head } = codeEditor.getSelection();
+          codeEditor.insertLines(head, code.split("\n"));
+          codeEditor.focus();
+        },
       });
+      const docsButton = document.getElementById("docs-btn");
+      const markDocsButton = () => docsButton?.classList.toggle("open", docPanel.isVisible());
+      new MutationObserver(markDocsButton).observe(docPanel.panel, {
+        attributes: true,
+        attributeFilter: ["style"],
+      });
+      const openDocs = () => docPanel.open(codeEditor.wordAtCursor());
+      docsButton?.addEventListener("click", openDocs);
+      // The system panel's book opens them too
+      statsPanel.docsButton.addEventListener("click", () => docPanel.toggle());
+
+      // F1 or Alt/⌥+H: the docs on the function under the cursor (the
+      // physical key, as Option+H types a character on a Mac)
+      document.addEventListener("keydown", (e) => {
+        const altH = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === "KeyH";
+        const f1 = e.key === "F1" && !e.altKey && !e.ctrlKey && !e.metaKey;
+        if (!altH && !f1) return;
+        e.preventDefault();
+        if (document.body.classList.contains("ui-hidden")) return;
+        openDocs();
+      });
+    } else {
+      document.getElementById("docs-btn")?.remove();
     }
 
     // Import default scenes if there are no saved scenes in localStorage

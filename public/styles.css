@@ -377,7 +377,9 @@ textarea {
 }
 
 .editor-content {
-  overflow: auto;
+  /* CodeMirror scrolls its own code, so the cursor stays in view and the
+     suggestions and the parameter hint show wherever it is */
+  overflow: hidden;
   flex-grow: 1;
 }
 
@@ -453,7 +455,6 @@ textarea {
 
 .cm-editor .cm-scroller {
   background-color: transparent !important;
-  overflow: visible !important;
 }
 
 .cm-editor .cm-content {
@@ -815,27 +816,465 @@ select option {
 
 
 
-/* Documentation Panel Styles */
+/* Documentation Panel: the functions as a tree on the left, the picked one
+   on the right with its examples and their preview (src/DocPanel.js) */
 .doc-panel {
+  position: absolute;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--color-text-primary);
   background-color: rgba(var(--color-bg-secondary-rgb), var(--panel-opacity)) !important;
   border-radius: var(--panel-radius);
   box-shadow: 0 4px 15px var(--color-panel-shadow);
   backdrop-filter: blur(var(--color-panel-blur));
-  z-index: 100;
 }
 
+.doc-handle {
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 3px 0 8px;
+  background-color: rgba(var(--color-bg-tertiary-rgb), var(--panel-opacity));
+  cursor: move;
+  user-select: none;
+}
 
-.doc-panel code {
-  font-family: var(--font-code);
-  background-color: rgba(0, 0, 0, 0.2);
-  padding: 2px 4px;
+.doc-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+}
+
+.doc-keys {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.doc-close {
+  background: none;
+  border: none;
+  padding: 0 6px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.doc-close:hover {
+  background: none;
+  transform: none;
+}
+
+.doc-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.doc-side {
+  width: 180px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(var(--color-bg-tertiary-rgb), 0.9);
+}
+
+.doc-filter {
+  margin: 6px;
+  padding: 4px 6px;
+  font: 12px var(--font-code);
+  color: var(--color-text-primary);
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(var(--color-bg-tertiary-rgb), 1);
   border-radius: 3px;
-  font-size: 0.9em;
 }
 
-.doc-panel h2,
-.doc-panel h3 {
-  margin-top: 0;
+.doc-filter:focus {
+  outline: none;
+  border-color: var(--color-accent, #9000ff);
+}
+
+.doc-tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 6px;
+  font-family: var(--font-code);
+}
+
+.doc-tree button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.doc-tree button:hover {
+  background: rgba(var(--color-contrast-rgb, 255, 255, 255), 0.07);
+  transform: none;
+}
+
+.doc-tree button:focus-visible {
+  outline: 1px solid var(--color-accent, #9000ff);
+  outline-offset: -1px;
+}
+
+.doc-cat {
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+.doc-fold {
+  width: 8px;
+  color: var(--color-text-secondary);
+}
+
+.doc-swatch {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.doc-count {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.doc-fn {
+  padding: 2px 8px 2px 36px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.doc-tree .doc-fn.selected {
+  color: var(--color-text-primary);
+  background: rgba(144, 0, 255, 0.28);
+  box-shadow: inset 2px 0 var(--color-accent, #9000ff);
+}
+
+.doc-empty {
+  padding: 12px;
+  color: var(--color-text-secondary);
+}
+
+.doc-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 8px 12px 12px;
+  container-type: inline-size;
+}
+
+.doc-crumb {
+  font: 11px var(--font-code);
+  color: var(--color-text-secondary);
+}
+
+.doc-signature {
+  margin: 2px 0 4px;
+  font: 600 15px var(--font-code);
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--doc-category);
+  padding-left: 6px;
+}
+
+.doc-sig-prefix,
+.doc-sig-args {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.doc-description {
+  margin: 6px 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 70ch;
+}
+
+.doc-params {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin-bottom: 4px;
+  font: 12px var(--font-code);
+}
+
+.doc-param-name {
+  font-weight: 600;
+}
+
+.doc-param-default {
+  color: var(--color-text-secondary);
+}
+
+.doc-param-text {
+  font-family: var(--font-ui, inherit);
+  color: var(--color-text-secondary);
+}
+
+.doc-section {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.doc-examples-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.doc-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The preview goes beside the examples once there is room, above them before,
+   small enough to leave the first example in view */
+.doc-preview {
+  order: -1;
+  width: min(100%, 240px);
+}
+
+@container (min-width: 520px) {
+  .doc-examples-layout {
+    grid-template-columns: minmax(0, 1fr) 200px;
+    align-items: start;
+  }
+
+  .doc-preview {
+    order: 0;
+    width: auto;
+    position: sticky;
+    top: 0;
+  }
+}
+
+.doc-preview-frame {
+  aspect-ratio: 16 / 9;
+  max-width: 320px;
+  background: #000;
+  border: 1px solid rgba(var(--color-bg-tertiary-rgb), 1);
+}
+
+.doc-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.doc-preview-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  margin-top: 4px;
+  font: 11px var(--font-code);
+  color: var(--color-text-secondary);
+}
+
+.doc-preview-caption {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.doc-preview-caption.error {
+  color: var(--color-error);
+}
+
+.doc-preview-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.doc-example {
+  border: 1px solid rgba(var(--color-bg-tertiary-rgb), 1);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+
+.doc-example.running {
+  border-color: var(--color-accent, #9000ff);
+}
+
+.doc-example-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 4px 4px 8px;
+}
+
+.doc-example-title {
+  font-weight: 600;
+}
+
+/* What an example needs before it can show (a camera, a screen…): a tag that
+   lights up red when a click couldn't start it, and holds the reason when
+   run failed */
+.doc-example-needs {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 8px;
+}
+
+.doc-example-needs.alert,
+.doc-example-needs.error {
+  color: #fff;
+  background: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.doc-example-needs.alert {
+  animation: doc-needs-nudge 0.4s ease;
+}
+
+@keyframes doc-needs-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-example-needs.alert {
+    animation: none;
+  }
+}
+
+.doc-example-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.doc-action {
+  display: flex;
+  align-items: center;
+  padding: 1px 6px;
+  font: 11px var(--font-code);
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 1px solid rgba(var(--color-bg-tertiary-rgb), 1);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.doc-action:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-text-secondary);
+  background: transparent;
+  transform: none;
+}
+
+.doc-action.done {
+  color: var(--color-text-primary);
+  border-color: var(--color-success);
+}
+
+.doc-example-code {
+  margin: 0;
+  padding: 6px 8px;
+  font: 12px/1.5 var(--font-code);
+  /* Fira Code would draw => as one arrow: show what to type (after the
+     font shorthand, which resets it) */
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgba(0, 0, 0, 0.2);
+  cursor: text;
+  user-select: text;
+}
+
+.doc-see-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 12px;
+  font: 12px var(--font-code);
+  color: var(--color-text-secondary);
+}
+
+.doc-link {
+  padding: 0;
+  font: inherit;
+  color: var(--color-text-primary);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.doc-link:hover {
+  background: none;
+  transform: none;
+}
+
+@container (max-width: 360px) {
+  .doc-params {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .doc-param-text {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+}
+
+/* The docs button in the editor's title bar */
+.editor-handle-controls {
+  gap: 4px;
+}
+
+.editor-handle-controls #docs-btn {
+  gap: 4px;
+  color: var(--color-text-primary);
+  opacity: 0.85;
+}
+
+.editor-handle-controls #docs-btn.open {
+  border-color: var(--color-accent, #9000ff);
+  background-color: rgba(144, 0, 255, 0.28);
+  opacity: 1;
 }
 
 /* Editor footer with buttons */

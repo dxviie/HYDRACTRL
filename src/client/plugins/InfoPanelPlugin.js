@@ -22,6 +22,7 @@ export const KEYBOARD_SHORTCUTS = [
   { keys: "Ctrl/⌘ + Enter", action: "Run code" },
   { keys: "Ctrl/⌘ + S", action: "Save code" },
   { keys: "Ctrl/⌘ + Y", action: "Toggle Auto Run" },
+  { keys: "F1 or Alt/⌥ + H", action: "Docs on the function under the cursor" },
   { keys: "Alt/⌥ + 0-9 / A-F", action: "Select slot 1 to 16 (HEX)" },
   { keys: "Alt/⌥ + ←/→", action: "Cycle between banks (only when no MIDI connected)" },
   { keys: "Alt/⌥ + X", action: "Export all slots" },
