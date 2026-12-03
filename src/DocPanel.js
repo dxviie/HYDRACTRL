@@ -27,11 +27,18 @@ const MIN_SIZE = { width: 420, height: 260 };
 
 const NEEDS = {
   camera: "needs a camera",
-  screen: "shares a screen",
+  screen: "needs a screen share",
   video: "needs a video",
   image: "the app's logo",
   stream: "needs a stream",
   element: "draws its own canvas",
+};
+
+const ASKING = {
+  camera: "asking for a camera: allow it in the browser…",
+  screen: "pick a screen or window to share…",
+  video: "loading the video…",
+  image: "loading the picture…",
 };
 
 const COPY_ICON =
@@ -344,11 +351,17 @@ export function createDocPanel({ insert } = {}) {
     card.dataset.example = String(index);
     const head = el("div", "doc-example-head");
     head.append(el("span", "doc-example-title", example.title));
-    if (example.needs) head.append(el("span", "doc-example-needs", NEEDS[example.needs] ?? ""));
+    if (example.needs) {
+      const needs = el("span", "doc-example-needs", NEEDS[example.needs] ?? "");
+      needs.dataset.label = needs.textContent;
+      head.append(needs);
+    }
     const actions = el("span", "doc-example-actions");
     const run = el("button", "doc-action", "run");
     run.type = "button";
-    run.title = "Show it in the preview (your sketch keeps playing)";
+    run.title = runsByItself(example)
+      ? "Show it in the preview (your sketch keeps playing)"
+      : `${NEEDS[example.needs]}: run asks for it, then shows it in the preview`;
     run.addEventListener("click", (event) => {
       event.stopPropagation();
       if (!state.preview) {
@@ -388,13 +401,53 @@ export function createDocPanel({ insert } = {}) {
     head.append(actions);
     const code = el("pre", "doc-example-code", example.code);
     card.append(head, code);
-    // A click on the card shows it, unless it would ask for a camera
+    // A click on the card shows it. One that would ask for a camera or a
+    // screen waits for run, and its tag lights up to say why.
     card.addEventListener("click", (event) => {
       if (window.getSelection?.().toString()) return; // selecting code to copy
       if (event.target.closest("button")) return;
-      if (state.preview && runsByItself(example)) runInPreview(index);
+      if (!state.preview) return;
+      if (runsByItself(example)) runInPreview(index);
+      else pointToNeeds(card, example);
     });
     return card;
+  }
+
+  // Light up why an example didn't start: what it needs, and that run asks
+  function pointToNeeds(card, example) {
+    const needs = card.querySelector(".doc-example-needs");
+    if (!needs || needs.classList.contains("error")) return;
+    needs.textContent = `${needs.dataset.label} · press run`;
+    needs.classList.remove("alert");
+    void needs.offsetWidth; // restart the animation on a second click
+    needs.classList.add("alert");
+    previewCaption.textContent = `${NEEDS[example.needs]}: press run to allow it`;
+    previewCaption.classList.remove("error");
+    clearTimeout(needs._reset);
+    needs._reset = setTimeout(() => {
+      if (needs.classList.contains("error")) return;
+      needs.classList.remove("alert");
+      needs.textContent = needs.dataset.label;
+    }, 2400);
+  }
+
+  // Show on the example's own tag why it couldn't start, until the next run
+  function markFailure(index, message) {
+    const card = detail.querySelector(`.doc-example[data-example="${index}"]`);
+    const needs = card?.querySelector(".doc-example-needs");
+    if (!needs) return;
+    clearTimeout(needs._reset);
+    needs.classList.remove("alert");
+    needs.classList.add("error");
+    needs.textContent = message;
+  }
+
+  function clearFailures() {
+    for (const needs of detail.querySelectorAll(".doc-example-needs")) {
+      clearTimeout(needs._reset);
+      needs.classList.remove("error", "alert");
+      needs.textContent = needs.dataset.label;
+    }
   }
 
   function flash(button, text) {
@@ -419,11 +472,14 @@ export function createDocPanel({ insert } = {}) {
     state.example = index;
     markRunning();
     const token = ++runToken;
-    previewCaption.textContent = example.needs === "camera" ? "asking for a camera…" : "…";
+    clearFailures();
+    previewCaption.classList.remove("error");
+    previewCaption.textContent = ASKING[example.needs] ?? "…";
     const result = await preview.run(example.code);
     if (token !== runToken) return;
     previewCaption.textContent = result.success ? example.title : `error: ${result.message}`;
     previewCaption.classList.toggle("error", !result.success);
+    if (!result.success && example.needs) markFailure(index, result.message);
   }
 
   function select(name, { keepFocus = false } = {}) {

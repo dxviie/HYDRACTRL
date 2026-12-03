@@ -5,7 +5,24 @@
  * and the UI is showing), and lets go of a camera or a screen as soon as the
  * next example runs or the panel closes.
  */
-import { previewAudio, runExample } from "./runExample.js";
+import { exampleNeeds, previewAudio, runExample } from "./runExample.js";
+import {
+  explainMediaError,
+  mediaUrlOf,
+  missingFileMessage,
+  watchMediaRequest,
+} from "./sourceCheck.js";
+
+// The browser call each kind of example makes, and how to tell it apart
+// from the audio listener asking for a microphone at the same time
+const REQUESTS = {
+  camera: ["getUserMedia", (constraints) => Boolean(constraints?.video)],
+  screen: ["getDisplayMedia", () => true],
+};
+const CANT = {
+  camera: "this browser can't open a camera here",
+  screen: "this browser can't share a screen",
+};
 
 export const PREVIEW_WIDTH = 320;
 export const PREVIEW_HEIGHT = 180;
@@ -22,6 +39,8 @@ export function createDocPreview({ getSketchAudio = () => window.a } = {}) {
   let frame = 0;
   let last = 0;
   let lastCode = null;
+  // The camera or screen request of the example running, while it is watched
+  let watching = null;
 
   async function start() {
     if (hydra) return hydra;
@@ -100,11 +119,48 @@ export function createDocPreview({ getSketchAudio = () => window.a } = {}) {
       } catch (error) {
         return { success: false, message: `no preview here: ${error.message}` };
       }
+      watching?.stop();
+      watching = null;
       reset();
       lastCode = code;
+      const needs = exampleNeeds(code);
+      const dark = (result) => {
+        if (!result.success) hydra.synth.solid(0, 0, 0, 1).out();
+        wake();
+        return result;
+      };
+
+      // A file that isn't there: say so rather than show nothing
+      const url = (needs === "video" || needs === "image") && mediaUrlOf(code);
+      if (url) {
+        try {
+          const response = await fetch(url, { method: "HEAD" });
+          if (!response.ok) {
+            return dark({
+              success: false,
+              message: missingFileMessage(needs, url, response.status),
+            });
+          }
+        } catch (_error) {
+          return dark({ success: false, message: missingFileMessage(needs, url) });
+        }
+      }
+
+      // A camera or a screen: watch the request hydra makes for the answer
+      const request = REQUESTS[needs];
+      const watch = request && watchMediaRequest(navigator.mediaDevices, ...request);
+      watching = watch || null;
+      if (watch && !watch.available) return dark({ success: false, message: CANT[needs] });
       const result = runExample(code, hydra.synth);
-      if (!result.success) hydra.synth.solid(0, 0, 0, 1).out();
+      if (!result.success || !watch) {
+        watch?.stop();
+        return dark(result);
+      }
       wake();
+      const answer = await watch.outcome;
+      if (answer && !answer.success) {
+        return dark({ success: false, message: explainMediaError(needs, answer.error) });
+      }
       return result;
     },
     /** Draw while true; while false the preview costs nothing. */
@@ -114,6 +170,8 @@ export function createDocPreview({ getSketchAudio = () => window.a } = {}) {
     },
     /** Let go of what the example opened (a camera, a screen) and go dark. */
     stop() {
+      watching?.stop();
+      watching = null;
       lastCode = null;
       if (hydra) {
         reset();

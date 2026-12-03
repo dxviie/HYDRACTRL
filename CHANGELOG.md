@@ -19,8 +19,10 @@ version and the desktop app share one version number; see
   a tree on the left with a filter (arrow keys step through it), and every
   function has three to six examples, each with run, insert and copy. Run
   shows the example in a small preview of its own, so the sketch keeps
-  playing. `shift` is documented now, and parameters carry hydra's own names
-  and defaults.
+  playing. An example that needs a camera, a screen or a file says so on a
+  tag that turns red when a click can't start it, and shows why when it
+  fails (camera blocked, none found, no video at that address). `shift` is
+  documented now, and parameters carry hydra's own names and defaults.
 
 ## [1.2.2] - 2026-11-13
 

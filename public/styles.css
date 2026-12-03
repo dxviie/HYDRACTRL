@@ -1134,9 +1134,48 @@ select option {
   font-weight: 600;
 }
 
+/* What an example needs before it can show (a camera, a screen…): a tag that
+   lights up red when a click couldn't start it, and holds the reason when
+   run failed */
 .doc-example-needs {
+  padding: 0 6px;
   font-size: 11px;
-  color: var(--color-text-secondary);
+  line-height: 16px;
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 8px;
+}
+
+.doc-example-needs.alert,
+.doc-example-needs.error {
+  color: #fff;
+  background: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.doc-example-needs.alert {
+  animation: doc-needs-nudge 0.4s ease;
+}
+
+@keyframes doc-needs-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-example-needs.alert {
+    animation: none;
+  }
 }
 
 .doc-example-actions {
@@ -1171,10 +1210,11 @@ select option {
 
 .doc-example-code {
   margin: 0;
-  /* Fira Code would draw => as one arrow: show what to type */
-  font-variant-ligatures: none;
   padding: 6px 8px;
   font: 12px/1.5 var(--font-code);
+  /* Fira Code would draw => as one arrow: show what to type (after the
+     font shorthand, which resets it) */
+  font-variant-ligatures: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: rgba(0, 0, 0, 0.2);
