@@ -8,6 +8,11 @@ version and the desktop app share one version number; see
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
+An output window for projectors and second screens, built-in hydra docs with
+live examples, and autocomplete that knows where the cursor is.
+
 ### Added
 
 - **Output window** in the desktop app: the output's own frames, exactly
@@ -17,7 +22,6 @@ version and the desktop app share one version number; see
   The display is remembered, and the window waits in a window while it isn't
   connected. `Esc` brings a fullscreen output window back to a window. A
   button matches the output's resolution to the display's.
-
 - The landing page points newcomers to
   [hydraflow](https://hydraflow.d17e.dev/), HYDRACTRL's sibling for playing
   hydra with boxes and wires instead of code: a good first step for anyone
@@ -36,9 +40,9 @@ version and the desktop app share one version number; see
   `a.` the audio, after `s0.` the ways to open an input, after an array its
   helpers, inside `.out(` the outputs, inside `.ease("` the easings, and at
   the start of a line what starts one, including names your sketch made,
-  the XY pad's `nanoX` and `nanoY`, and `Math`. Nothing pops up in comments or strings. Letters can be skipped
-  (`modr` finds `modulateRotate`), common functions come first, and the list
-  is grouped by kind. Accepting a function writes `name()` with the cursor
+  the XY pad's `nanoX` and `nanoY`, and `Math`. Nothing pops up in comments
+  or strings. Letters can be skipped (`modr` finds `modulateRotate`), common
+  functions come first, and the list is grouped by kind. Accepting a function writes `name()` with the cursor
   inside, and a hint above the line shows its parameters, the current one
   marked, with what it does.
 - The hint and the suggestions know the functions your code makes, in both
@@ -309,7 +313,8 @@ The first public version.
 - A standalone executable (`bun run build:exe:full`) that also serves local
   images and videos to sketches.
 
-[Unreleased]: https://github.com/dxviie/HYDRACTRL/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/dxviie/HYDRACTRL/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/dxviie/HYDRACTRL/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/dxviie/HYDRACTRL/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/dxviie/HYDRACTRL/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dxviie/HYDRACTRL/compare/v1.1.0...v1.2.0
