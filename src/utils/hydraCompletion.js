@@ -1,0 +1,602 @@
+/**
+ * Autocomplete for hydra code that knows where the cursor is: after a chain's
+ * dot it offers what chains take (kaleid, out…), after `a.` the audio, after
+ * `s0.` the inputs, after an array its helpers, inside `out(` the outputs,
+ * inside `.ease("` the easings, and at the start of a line what starts one
+ * (osc, noise, src, time…). Nothing in comments or strings. CodeMirror does
+ * the matching, so `modr` finds modulateRotate; the functions people reach
+ * for most come first.
+ *
+ * Accepting a function writes `name()` with the cursor between the brackets;
+ * a `)` typed there steps over the one it wrote. While the cursor is in a
+ * hydra function's brackets, a hint shows its parameters, the current one
+ * marked, with what it does.
+ *
+ * Everything reads the editor state only (the syntax tree of the code), so it
+ * is tested without a page.
+ */
+import { localCompletionSource, scopeCompletionSource } from "@codemirror/lang-javascript";
+import { syntaxTree } from "@codemirror/language";
+import {
+  EditorSelection,
+  Prec,
+  RangeSet,
+  RangeValue,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
+import { EditorView, keymap, showTooltip } from "@codemirror/view";
+
+import hydraData from "../data/hydra-functions.json" assert { type: "json" };
+
+// --- what there is to offer ------------------------------------------------
+
+const CATEGORY_OF = new Map();
+const CATEGORY_RANK = new Map();
+Object.entries(hydraData.categories).forEach(([key, category], rank) => {
+  CATEGORY_RANK.set(key, rank);
+  for (const name of category.functions) CATEGORY_OF.set(name, key);
+});
+const inCategory = (...keys) =>
+  Object.keys(hydraData.functions).filter((name) => keys.includes(CATEGORY_OF.get(name)));
+
+/** What chains take: the texture functions, and out. */
+export const CHAIN_METHODS = [...inCategory("color", "geometry", "blend", "modulate"), "out"];
+/** What starts a chain. */
+export const SOURCES = inCategory("sources").filter((name) => name !== "out");
+/** What `s0.` to `s3.` take. */
+export const SOURCE_INITS = inCategory("external");
+/** What arrays take once hydra has started. */
+export const ARRAY_METHODS = inCategory("array");
+/** What `a.` takes: the bands and their settings. */
+export const AUDIO_MEMBERS = [...inCategory("audio"), "hide"];
+/** Settings, and values to read or set (time, mouse, speed…). */
+export const SETTINGS = inCategory("settings");
+
+// Names written without brackets: values to read, or to set (speed = 2)
+const VALUES = new Set(["time", "mouse", "width", "height", "speed", "bpm", "update", "fft"]);
+// What hydra calls a function that takes a texture first (add, modulate…)
+const TAKES_TEXTURE = new Set(
+  Object.entries(hydraData.functions)
+    .filter(([, entry]) => entry.params?.[0]?.name === "texture")
+    .map(([name]) => name),
+);
+const OUTPUTS = ["o0", "o1", "o2", "o3"];
+const INPUTS = ["s0", "s1", "s2", "s3"];
+const EASINGS = [
+  "linear",
+  "sin",
+  "easeInQuad",
+  "easeOutQuad",
+  "easeInOutQuad",
+  "easeInCubic",
+  "easeOutCubic",
+  "easeInOutCubic",
+  "easeInQuart",
+  "easeOutQuart",
+  "easeInOutQuart",
+  "easeInQuint",
+  "easeOutQuint",
+  "easeInOutQuint",
+];
+// JavaScript's own objects: what follows their dot is JavaScript's business
+const JS_GLOBALS = new Set([
+  "Math",
+  "JSON",
+  "Number",
+  "Object",
+  "Array",
+  "String",
+  "Date",
+  "console",
+]);
+// p5 sketches set these on their instance (p5.draw = …)
+const P5_MEMBERS = ["setup", "draw", "mousePressed", "mouseReleased", "mouseMoved"];
+
+// How often a function turns up in sketches: the common ones come first
+// among equally good matches (CodeMirror adds this to its match score)
+const POPULAR = {
+  osc: 3,
+  noise: 3,
+  shape: 2,
+  voronoi: 2,
+  src: 3,
+  solid: 1,
+  gradient: 1,
+  out: 3,
+  modulate: 3,
+  rotate: 2,
+  kaleid: 2,
+  color: 2,
+  scale: 2,
+  repeat: 2,
+  blend: 2,
+  add: 2,
+  mult: 2,
+  diff: 1,
+  mask: 1,
+  layer: 1,
+  colorama: 1,
+  luma: 1,
+  thresh: 1,
+  pixelate: 1,
+  saturate: 1,
+  brightness: 1,
+  contrast: 1,
+  scrollX: 1,
+  scrollY: 1,
+  modulateScale: 1,
+  modulateRotate: 1,
+  time: 2,
+  render: 1,
+  fft: 2,
+  fast: 2,
+};
+
+const EXTRA_INFO = {
+  hide: { description: "Hide the bands a.show() drew.", params: [] },
+  o: "An output: chains draw into it with .out(oN), src(oN) reads it back, render(oN) shows it.",
+  s: "An input: a camera, screen, picture or video once s0.initCam() or the like opened it.",
+  a: "The sound: a.fft[0] and up are the bands, 0 (quiet) to about 1.",
+  Math: "JavaScript's maths: Math.sin, Math.random, Math.PI…",
+};
+const P5_INFO = "A p5 sketch's own function";
+
+function signatureOf(name) {
+  const params = hydraData.functions[name]?.params ?? [];
+  return params.map((p) => (p.default !== undefined ? `${p.name} = ${p.default}` : p.name));
+}
+
+function infoOf(name) {
+  const entry = hydraData.functions[name];
+  if (!entry) return EXTRA_INFO[name]?.description;
+  const example = entry.examples?.[0]?.code;
+  return example ? `${entry.description}\n\nExample:\n${example}` : entry.description;
+}
+
+function sectionOf(name) {
+  const key = CATEGORY_OF.get(name);
+  if (!key) return undefined;
+  return { name: hydraData.categories[key].title.toLowerCase(), rank: CATEGORY_RANK.get(key) };
+}
+
+const OWN_SECTION = { name: "your code", rank: 90 };
+const IO_SECTION = { name: "outputs and inputs", rank: -1 };
+
+function hydraOption(name, { type = "function", boost = 0 } = {}) {
+  const value = VALUES.has(name);
+  const params = signatureOf(name);
+  return {
+    label: name,
+    type: value ? "variable" : type,
+    detail: value ? undefined : `(${params.join(", ")})`,
+    info: infoOf(name),
+    section: sectionOf(name),
+    boost: (POPULAR[name] ?? 0) + boost,
+    apply: value ? name : applyCall(name),
+  };
+}
+
+const ioOption = (name, boost = 0) => ({
+  label: name,
+  type: "constant",
+  info: EXTRA_INFO[name[0]],
+  section: IO_SECTION,
+  boost,
+});
+
+// --- where the cursor is ---------------------------------------------------
+
+const textOf = (state, node) => state.sliceDoc(node.from, node.to);
+
+/**
+ * What the thing before a dot is: "chain" (a hydra chain), "array", "audio"
+ * (`a`), "input" (s0–s3), "output" (o0–o3, which take nothing), "js" (Math
+ * and friends), "other" (a name of the sketch's own, or p5's), or null when
+ * nothing follows its dot (a number, `.out()`'s result).
+ */
+export function receiverKind(state, node) {
+  if (!node) return null;
+  switch (node.name) {
+    case "VariableName": {
+      const name = textOf(state, node);
+      if (name === "a") return "audio";
+      if (/^s[0-3]$/.test(name)) return "input";
+      if (/^o[0-3]$/.test(name)) return "output";
+      if (JS_GLOBALS.has(name)) return "js";
+      return "other";
+    }
+    case "ArrayExpression":
+      return "array";
+    case "ParenthesizedExpression":
+      return receiverKind(state, node.firstChild?.nextSibling);
+    case "CallExpression": {
+      const callee = node.firstChild;
+      if (callee?.name === "VariableName") {
+        const name = textOf(state, callee);
+        return SOURCES.includes(name) ? "chain" : "other";
+      }
+      if (callee?.name === "MemberExpression") {
+        const property = callee.lastChild;
+        const name = property?.name === "PropertyName" ? textOf(state, property) : "";
+        const before = receiverKind(state, callee.firstChild);
+        if (before === "array" && ARRAY_METHODS.includes(name)) return "array";
+        if (name === "out") return null;
+        if (before === "chain" || before === "other") {
+          return CHAIN_METHODS.includes(name) ? "chain" : "other";
+        }
+        return null;
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** The call whose brackets hold `node`, and which argument it is. */
+function enclosingCall(state, node, pos) {
+  for (let n = node; n; n = n.parent) {
+    if (n.name !== "ArgList") continue;
+    const closed = n.lastChild?.name === ")";
+    if (pos <= n.from || (closed && pos >= n.to)) continue;
+    let index = 0;
+    for (let child = n.firstChild; child && child.from < pos; child = child.nextSibling) {
+      if (child.name === ",") index++;
+    }
+    const call = n.parent;
+    const callee = call?.firstChild;
+    if (!callee) return null;
+    if (callee.name === "VariableName") {
+      return { name: textOf(state, callee), receiver: null, index, args: n };
+    }
+    if (callee.name === "MemberExpression" && callee.lastChild?.name === "PropertyName") {
+      return {
+        name: textOf(state, callee.lastChild),
+        receiver: receiverKind(state, callee.firstChild),
+        index,
+        args: n,
+      };
+    }
+    return null;
+  }
+  return null;
+}
+
+/** The names that go after a dot on a receiver of this kind. */
+function membersFor(kind) {
+  switch (kind) {
+    case "chain":
+      return CHAIN_METHODS;
+    case "array":
+      return ARRAY_METHODS;
+    case "audio":
+      return AUDIO_MEMBERS;
+    case "input":
+      return SOURCE_INITS;
+    case "other":
+      return [...CHAIN_METHODS, ...P5_MEMBERS];
+    default:
+      return [];
+  }
+}
+
+/**
+ * What to offer at `pos`:
+ * - `{ kind: "member", receiver, from }` after a dot
+ * - `{ kind: "easing", from }` in `.ease("…")`
+ * - `{ kind: "output" | "texture" | "expression", from, word }` elsewhere
+ * - null in comments, strings and numbers
+ */
+export function completionPlace(state, pos) {
+  const node = syntaxTree(state).resolveInner(pos, -1);
+  if (/Comment/.test(node.name)) return null;
+  if (node.name === "String" || node.name === "TemplateString") {
+    const call = enclosingCall(state, node, pos);
+    if (call?.name === "ease" && call.index === 0 && call.receiver === "array") {
+      const quote = state.sliceDoc(node.from, node.from + 1);
+      const closed = node.to - node.from > 1 && state.sliceDoc(node.to - 1, node.to) === quote;
+      if (closed && pos >= node.to) return null;
+      return { kind: "easing", from: node.from + 1 };
+    }
+    return null;
+  }
+  if (node.name === "Number") return null;
+
+  if (node.name === "." || node.name === "PropertyName") {
+    const member = node.parent;
+    if (member?.name !== "MemberExpression") return null;
+    return {
+      kind: "member",
+      receiver: receiverKind(state, member.firstChild),
+      from: node.name === "." ? pos : node.from,
+    };
+  }
+
+  const word = node.name === "VariableName" ? node : null;
+  const from = word ? word.from : pos;
+  const call = enclosingCall(state, node, pos);
+  if (call) {
+    if ((call.name === "out" && call.receiver) || (call.name === "render" && !call.receiver)) {
+      return { kind: "output", from, word: !!word };
+    }
+    const takesTexture =
+      (call.name === "src" && !call.receiver) ||
+      (call.receiver && TAKES_TEXTURE.has(call.name) && call.name !== "src");
+    if (takesTexture && call.index === 0) return { kind: "texture", from, word: !!word };
+  }
+  return { kind: "expression", from, word: !!word };
+}
+
+// --- the completion source -----------------------------------------------
+
+const WORD = /^[\w$]*$/;
+
+async function ownNames(context) {
+  const result = await localCompletionSource(context);
+  return (result?.options ?? []).map((option) => ({
+    ...option,
+    section: OWN_SECTION,
+    boost: -1,
+  }));
+}
+
+/** The completions for a CodeMirror CompletionContext, or null. */
+export async function hydraCompletionSource(context) {
+  const place = completionPlace(context.state, context.pos);
+  if (!place) return null;
+
+  if (place.kind === "member") {
+    if (place.receiver === "js") return scopeCompletionSource(globalThis)(context);
+    const names = membersFor(place.receiver);
+    if (!names.length) return null;
+    const options = names.map((name) =>
+      P5_MEMBERS.includes(name)
+        ? { label: name, type: "property", info: P5_INFO, section: { name: "p5", rank: 99 } }
+        : hydraOption(name, { type: place.receiver === "chain" ? "method" : "function" }),
+    );
+    return { from: place.from, options, validFor: WORD };
+  }
+
+  if (place.kind === "easing") {
+    const options = EASINGS.map((name) => ({ label: name, type: "text" }));
+    return { from: place.from, options, validFor: WORD };
+  }
+
+  // A bare position (after "(" or ","): only when asked, with Ctrl/⌘+Space
+  if (!place.word && !context.explicit) return null;
+
+  if (place.kind === "output") {
+    return { from: place.from, options: OUTPUTS.map((o) => ioOption(o)), validFor: WORD };
+  }
+
+  const options = [...SOURCES, ...SETTINGS].map((name) => hydraOption(name));
+  const io = [...OUTPUTS, ...INPUTS, "a"].map((name) => ioOption(name));
+  if (place.kind === "texture") {
+    // A texture comes first: a source, an output, an input
+    for (const option of [...options, ...io]) {
+      const wanted = SOURCES.includes(option.label) || /^[os][0-3]$/.test(option.label);
+      option.boost = (option.boost ?? 0) + (wanted ? 5 : -5);
+    }
+  }
+  const javascript = { label: "Math", type: "namespace", info: EXTRA_INFO.Math, boost: -1 };
+  return {
+    from: place.from,
+    options: [...options, ...io, javascript, ...(await ownNames(context))],
+    validFor: WORD,
+  };
+}
+
+// --- writing a call: name(), and stepping over its ")" -------------------
+
+class TypedParen extends RangeValue {}
+const typedParen = new TypedParen();
+const addParen = StateEffect.define();
+
+/**
+ * The closing brackets accepting a completion wrote, so that a ")" typed in
+ * front of one steps over it. They are forgotten once the cursor leaves
+ * their line, the way CodeMirror's own bracket closing does it.
+ */
+export const writtenParens = StateField.define({
+  create: () => RangeSet.empty,
+  update(parens, tr) {
+    let next = parens.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(addParen)) next = next.update({ add: [typedParen.range(effect.value)] });
+    }
+    if (tr.selection) {
+      const line = tr.state.doc.lineAt(tr.selection.main.head);
+      next = next.update({ filter: (from) => from >= line.from && from <= line.to });
+    }
+    return next;
+  },
+});
+
+function hasWrittenParen(state, pos) {
+  let found = false;
+  state.field(writtenParens, false)?.between(pos, pos + 1, (from) => {
+    if (from === pos) found = true;
+  });
+  return found;
+}
+
+/**
+ * The change that accepts a call completion between `from` and `to`: `name()`
+ * with the cursor inside, or just the name when a "(" already follows.
+ */
+export function callInsertion(state, name, from, to) {
+  if (state.sliceDoc(to, to + 1) === "(") {
+    return {
+      changes: { from, to, insert: name },
+      selection: EditorSelection.cursor(from + name.length + 1),
+    };
+  }
+  const close = from + name.length + 1;
+  return {
+    changes: { from, to, insert: `${name}()` },
+    selection: EditorSelection.cursor(close),
+    effects: addParen.of(close),
+  };
+}
+
+function applyCall(name) {
+  return (view, _completion, from, to) => {
+    view.dispatch({ ...callInsertion(view.state, name, from, to), userEvent: "input.complete" });
+  };
+}
+
+/** The change for typing ")" at `pos`: step over a written one, or null. */
+export function overtype(state, pos) {
+  if (state.sliceDoc(pos, pos + 1) !== ")" || !hasWrittenParen(state, pos)) return null;
+  return { selection: EditorSelection.cursor(pos + 1), userEvent: "input.type" };
+}
+
+/** The change for Backspace in a written `()`: both go, or null. */
+export function deleteWrittenPair(state, pos) {
+  if (state.sliceDoc(pos - 1, pos + 1) !== "()" || !hasWrittenParen(state, pos)) return null;
+  return { changes: { from: pos - 1, to: pos + 1 }, userEvent: "delete.backward" };
+}
+
+const parenHandling = [
+  writtenParens,
+  EditorView.inputHandler.of((view, from, to, text) => {
+    if (text !== ")" || from !== to || !view.state.selection.main.empty) return false;
+    const spec = overtype(view.state, from);
+    if (!spec) return false;
+    view.dispatch(spec);
+    return true;
+  }),
+  // Before the default keymap, whose Backspace would take only the "("
+  Prec.high(
+    keymap.of([
+      {
+        key: "Backspace",
+        run: (view) => {
+          const { main } = view.state.selection;
+          if (!main.empty) return false;
+          const spec = deleteWrittenPair(view.state, main.head);
+          if (!spec) return false;
+          view.dispatch(spec);
+          return true;
+        },
+      },
+    ]),
+  ),
+];
+
+// --- the parameter hint ------------------------------------------------------
+
+/**
+ * The hydra function whose brackets hold the cursor, the innermost one when
+ * calls nest (`osc(() => Math.sin(time))` is osc's), with its parameters and
+ * which one the cursor is on: `{ name, params, index, at }`, or null.
+ */
+export function signatureAt(state, pos) {
+  let node = syntaxTree(state).resolveInner(pos, -1);
+  while (node) {
+    const call = enclosingCall(state, node, pos);
+    if (!call) return null;
+    const known =
+      call.receiver === null
+        ? [...SOURCES, ...SETTINGS].includes(call.name)
+        : membersFor(call.receiver).includes(call.name);
+    const params = hydraData.functions[call.name]?.params ?? [];
+    if (known && params.length) {
+      return { name: call.name, params, index: call.index, at: call.args.from };
+    }
+    node = call.args.parent?.parent; // look further out
+  }
+  return null;
+}
+
+const dismissHint = StateEffect.define();
+
+const hintState = StateField.define({
+  create: () => ({ hint: null, dismissedAt: -1 }),
+  update(value, tr) {
+    let { dismissedAt } = value;
+    if (tr.docChanged && dismissedAt >= 0) dismissedAt = tr.changes.mapPos(dismissedAt);
+    for (const effect of tr.effects) if (effect.is(dismissHint)) dismissedAt = value.hint?.at ?? -1;
+    if (!tr.docChanged && !tr.selection && dismissedAt === value.dismissedAt) return value;
+    const { main } = tr.state.selection;
+    const hint = main.empty ? signatureAt(tr.state, main.head) : null;
+    if (!hint || hint.at !== dismissedAt) dismissedAt = -1;
+    return { hint: hint && hint.at !== dismissedAt ? hint : null, dismissedAt };
+  },
+  provide: (field) =>
+    showTooltip.from(field, ({ hint }) =>
+      hint
+        ? {
+            pos: hint.at,
+            above: true,
+            strictSide: false,
+            arrow: false,
+            create: () => ({ dom: renderHint(hint) }),
+          }
+        : null,
+    ),
+});
+
+function renderHint({ name, params, index }) {
+  const dom = document.createElement("div");
+  dom.className = "cm-hydra-signature";
+  const line = document.createElement("div");
+  line.className = "cm-hydra-signature-call";
+  line.append(`${name}(`);
+  params.forEach((param, i) => {
+    if (i > 0) line.append(", ");
+    const span = document.createElement("span");
+    span.textContent =
+      param.default !== undefined ? `${param.name} = ${param.default}` : param.name;
+    if (i === index) span.className = "cm-hydra-signature-current";
+    line.append(span);
+  });
+  line.append(")");
+  dom.append(line);
+  const current = params[index];
+  if (current?.description) {
+    const about = document.createElement("div");
+    about.className = "cm-hydra-signature-about";
+    about.textContent = `${current.name}: ${current.description}`;
+    dom.append(about);
+  }
+  return dom;
+}
+
+const hintKeys = Prec.low(
+  keymap.of([
+    {
+      key: "Escape",
+      run: (view) => {
+        if (!view.state.field(hintState).hint) return false;
+        view.dispatch({ effects: dismissHint.of(null) });
+        return true;
+      },
+    },
+  ]),
+);
+
+const hintTheme = EditorView.baseTheme({
+  ".cm-tooltip.cm-hydra-signature": {
+    padding: "3px 8px",
+    maxWidth: "min(560px, 90vw)",
+    fontFamily: "var(--font-code)",
+    fontSize: "12px",
+    lineHeight: "1.5",
+    fontVariantLigatures: "none",
+  },
+  ".cm-hydra-signature-current": {
+    fontWeight: "700",
+    textDecoration: "underline",
+    textUnderlineOffset: "3px",
+  },
+  ".cm-hydra-signature-about": {
+    opacity: "0.75",
+    fontFamily: "var(--font-ui)",
+    whiteSpace: "normal",
+  },
+});
+
+/** Calls written as `name()`, a ")" that steps over, and the parameter hint. */
+export const hydraCallHelp = [parenHandling, hintState, hintKeys, hintTheme];

@@ -23,6 +23,16 @@ version and the desktop app share one version number; see
   tag that turns red when a click can't start it, and shows why when it
   fails (camera blocked, none found, no video at that address). `shift` is
   documented now, and parameters carry hydra's own names and defaults.
+- **Smarter autocomplete**: suggestions fit where the cursor is. After a
+  chain's dot it offers what chains take (and opens on the dot itself), after
+  `a.` the audio, after `s0.` the ways to open an input, after an array its
+  helpers, inside `.out(` the outputs, inside `.ease("` the easings, and at
+  the start of a line what starts one, including names your sketch made and
+  `Math`. Nothing pops up in comments or strings. Letters can be skipped
+  (`modr` finds `modulateRotate`), common functions come first, and the list
+  is grouped by kind. Accepting a function writes `name()` with the cursor
+  inside, and a hint above the line shows its parameters, the current one
+  marked, with what it does.
 
 ## [1.2.2] - 2026-11-13
 
