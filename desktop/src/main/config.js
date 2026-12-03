@@ -15,6 +15,8 @@ export const DESKTOP_DIR = resolve(here, "..", "..");
 export const REPO_ROOT = resolve(DESKTOP_DIR, "..");
 export const RENDERER_DIR = join(DESKTOP_DIR, "src", "renderer");
 export const PRELOAD_PATH = join(DESKTOP_DIR, "src", "preload", "desktop.cjs");
+/** The output window's own preload, which only lets its page take frames. */
+export const OUTPUT_WINDOW_PRELOAD_PATH = join(DESKTOP_DIR, "src", "preload", "output-window.cjs");
 export const ICON_PATH = join(DESKTOP_DIR, "resources", "icon.png");
 
 export function resolvePaths({ packaged, resourcesPath, userDataPath, platform }) {
@@ -29,6 +31,8 @@ export function resolvePaths({ packaged, resourcesPath, userDataPath, platform }
     logFile: join(userDataPath, "logs", "hydractrl-desktop.log"),
     settingsFile: join(userDataPath, "settings.json"),
     windowStateFile: join(userDataPath, "window-state.json"),
+    /** Where the output window was, in a window */
+    outputWindowStateFile: join(userDataPath, "output-window-state.json"),
     /** The default media folder: dropped images and videos, served at /media/ */
     mediaDir: join(userDataPath, "media"),
   };

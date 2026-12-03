@@ -10,6 +10,14 @@ version and the desktop app share one version number; see
 
 ### Added
 
+- **Output window** in the desktop app: the output's own frames, exactly
+  what Syphon and Spout send, with nothing on top. Show it in a window of its
+  own, or fullscreen on any connected display, such as a projector or a
+  screen on HDMI, from **Output › Output Window** or the settings window.
+  The display is remembered, and the window waits in a window while it isn't
+  connected. `Esc` brings a fullscreen output window back to a window. A
+  button matches the output's resolution to the display's.
+
 - The landing page points newcomers to
   [hydraflow](https://hydraflow.d17e.dev/), HYDRACTRL's sibling for playing
   hydra with boxes and wires instead of code: a good first step for anyone
@@ -51,6 +59,14 @@ version and the desktop app share one version number; see
   again, and the suggestions show wherever it is (ported from Antonio
   Moreno's [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
 - The parameter hint goes away when you click outside the editor.
+
+### Changed
+
+- The feedback panel is taller, so the contact form's new spam check and its
+  send button both fit without scrolling.
+- The output window replaces the desktop app's preview window, which showed
+  its frame rate in green over the picture. If the preview window was on,
+  the output window opens in a window.
 
 ## [1.2.2] - 2026-11-13
 

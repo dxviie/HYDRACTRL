@@ -40,12 +40,12 @@ describe("validateSettings", () => {
 
   test("falls back for values that are not numbers or booleans", () => {
     const next = validateSettings({
-      output: { width: "wide", autoStart: "maybe", preview: "true" },
+      output: { width: "wide", autoStart: "maybe", includeAlpha: "true" },
       server: { allowNetwork: 1 },
     });
     expect(next.output.width).toBe(DEFAULT_SETTINGS.output.width);
     expect(next.output.autoStart).toBe(true);
-    expect(next.output.preview).toBe(true);
+    expect(next.output.includeAlpha).toBe(true);
     expect(next.server.allowNetwork).toBe(false);
   });
 
@@ -56,6 +56,41 @@ describe("validateSettings", () => {
     expect(validateSettings({ output: { name: "x".repeat(200) } }).output.name).toHaveLength(
       LIMITS.maxNameLength,
     );
+  });
+
+  test("remembers where the output window goes, by display id and name", () => {
+    const fullscreen = validateSettings({
+      outputWindow: { mode: "fullscreen", displayId: 69733382, displayName: " DELL U2720Q\n" },
+    });
+    expect(fullscreen.outputWindow).toEqual({
+      mode: "fullscreen",
+      displayId: "69733382",
+      displayName: "DELL U2720Q",
+    });
+    const garbage = validateSettings(
+      { outputWindow: { mode: "everywhere", displayId: "projector", displayName: 7 } },
+      fullscreen,
+    );
+    expect(garbage.outputWindow).toEqual(fullscreen.outputWindow);
+    expect(validateSettings({ outputWindow: { mode: "off" } }, fullscreen).outputWindow).toEqual({
+      ...fullscreen.outputWindow,
+      mode: "off",
+    });
+    expect(changedKeys(validateSettings({}), fullscreen)).toEqual([
+      "outputWindow.mode",
+      "outputWindow.displayId",
+      "outputWindow.displayName",
+    ]);
+  });
+
+  test("an output window replaces the old preview window", () => {
+    expect(validateSettings({ output: { preview: true } }).outputWindow.mode).toBe("windowed");
+    expect(validateSettings({ output: { preview: false } }).outputWindow.mode).toBe("off");
+    expect(
+      validateSettings({ output: { preview: true }, outputWindow: { mode: "off" } }).outputWindow
+        .mode,
+    ).toBe("off");
+    expect(validateSettings({ output: { preview: true } }).output).not.toHaveProperty("preview");
   });
 
   test("takes an absolute media folder, and an empty one for the default", () => {

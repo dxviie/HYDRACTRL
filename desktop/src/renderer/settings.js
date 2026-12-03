@@ -18,7 +18,9 @@
     width: $("width"),
     height: $("height"),
     frameRate: $("frameRate"),
-    preview: $("preview"),
+    outputWindow: $("outputWindow"),
+    matchDisplay: $("match-display"),
+    outputWindowWarning: $("output-window-warning"),
     includeAlpha: $("includeAlpha"),
     autoStart: $("autoStart"),
     serverUrl: $("server-url"),
@@ -133,6 +135,62 @@
     }
   }
 
+  /** The display the output window should fill: by id, else by a name only one display has. */
+  function chosenDisplay(displays, chosen) {
+    const byId = chosen.displayId && displays.find((display) => display.id === chosen.displayId);
+    if (byId) return byId;
+    const byName = chosen.displayName
+      ? displays.filter((display) => display.label === chosen.displayName)
+      : [];
+    return byName.length === 1 ? byName[0] : null;
+  }
+
+  function renderOutputWindow(settings, displays, available) {
+    const chosen = settings.outputWindow;
+    const target = chosen.mode === "fullscreen" ? chosenDisplay(displays, chosen) : null;
+    const options = [
+      { value: "off", label: "Off" },
+      { value: "windowed", label: "In a window" },
+      ...displays.map((display) => ({
+        value: `display:${display.id}`,
+        label:
+          `Fullscreen on ${display.name} (${display.width}×${display.height})` +
+          (display.interface ? ", over the interface" : ""),
+      })),
+    ];
+    let current = chosen.mode;
+    if (chosen.mode === "fullscreen") {
+      if (target) {
+        current = `display:${target.id}`;
+      } else {
+        current = "missing";
+        options.push({
+          value: "missing",
+          label: `Fullscreen on ${chosen.displayName || "a display"} (not connected)`,
+        });
+      }
+    }
+    if (!isEditing(els.outputWindow)) fillSelect(els.outputWindow, options, current);
+    els.outputWindow.disabled = !available;
+
+    els.matchDisplay.hidden = !target;
+    if (target) {
+      const matches =
+        target.width === settings.output.width && target.height === settings.output.height;
+      els.matchDisplay.textContent = matches
+        ? "Resolution matches"
+        : `Match resolution (${target.width}×${target.height})`;
+      els.matchDisplay.disabled = matches || !available;
+    }
+
+    const warning =
+      chosen.mode === "fullscreen" && !target && available
+        ? `${chosen.displayName || "That display"} isn't connected. The output window shows in a window until it is.`
+        : "";
+    els.outputWindowWarning.textContent = warning;
+    els.outputWindowWarning.hidden = !warning;
+  }
+
   function render(next) {
     state = next;
     const { output, settings, server, app, presets, frameRates } = state;
@@ -179,7 +237,7 @@
     if (!isEditing(els.frameRate))
       fillSelect(els.frameRate, rateOptions, settings.output.frameRate);
 
-    els.preview.checked = settings.output.preview;
+    renderOutputWindow(settings, state.displays || [], output.available);
     els.includeAlpha.checked = settings.output.includeAlpha;
     els.autoStart.checked = settings.output.autoStart;
     for (const element of [
@@ -188,7 +246,6 @@
       els.width,
       els.height,
       els.frameRate,
-      els.preview,
       els.includeAlpha,
       els.autoStart,
     ]) {
@@ -286,9 +343,24 @@
     els.frameRate.addEventListener("change", () =>
       update({ output: { frameRate: Number(els.frameRate.value) } }),
     );
-    els.preview.addEventListener("change", () =>
-      update({ output: { preview: els.preview.checked } }),
-    );
+    els.outputWindow.addEventListener("change", () => {
+      const value = els.outputWindow.value;
+      if (value === "off" || value === "windowed") {
+        update({ outputWindow: { mode: value } });
+        return;
+      }
+      const display = (state?.displays || []).find((d) => value === `display:${d.id}`);
+      if (display) {
+        update({
+          outputWindow: { mode: "fullscreen", displayId: display.id, displayName: display.label },
+        });
+      }
+    });
+    els.matchDisplay.addEventListener("click", () => {
+      const chosen = state?.settings.outputWindow;
+      const target = chosen && chosenDisplay(state.displays || [], chosen);
+      if (target) update({ output: { width: target.width, height: target.height } });
+    });
     els.includeAlpha.addEventListener("change", () =>
       update({ output: { includeAlpha: els.includeAlpha.checked } }),
     );
@@ -329,6 +401,7 @@
     const map = {
       resolution: els.width,
       frameRate: els.frameRate,
+      outputWindow: els.outputWindow,
       name: els.name,
       server: els.allowNetwork,
       media: els.chooseMedia,

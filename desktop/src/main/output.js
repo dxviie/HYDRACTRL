@@ -8,9 +8,10 @@
  * render process, and keeps the display awake while output is running.
  *
  * The page it renders is `/output?primary`, the output that runs the
- * interface's sketches itself. While the interface asks for them
- * (`setMirrorTarget`), every frame shared is also forwarded to the interface
- * window, zero-copy, and shown there instead of a second rendering.
+ * interface's sketches itself. Every frame shared is also forwarded,
+ * zero-copy, to the windows that ask for them (`setFrameTarget`): the
+ * interface, which shows them instead of a second rendering, and the output
+ * window, which shows them on a display of their own.
  *
  * The bridge factory is injected: the real one loads the native module, the
  * tests pass a fake.
@@ -50,7 +51,6 @@ export function createOutputManager({
   getRendererUrl,
   getSettings,
   onStatus = () => {},
-  onPreviewClosed = () => {},
   log,
   powerSaveBlocker = null,
   timers = defaultTimers,
@@ -72,15 +72,17 @@ export function createOutputManager({
     droppedFrames: 0,
     lastDropReason: null,
     error: null,
-    previewOpen: false,
     /** Frames are being forwarded to the interface window. */
     mirror: false,
+    /** Frames are being forwarded to the output window. */
+    outputWindow: false,
     since: null,
   };
 
   let bridge = null;
-  let mirrorTarget = null;
-  let mirrorForward = null;
+  /** The windows that asked for frames, by name, and their forwards while the bridge runs. */
+  const targets = new Map();
+  const forwards = new Map();
   let generation = 0;
   let blockerId = null;
   let dropEmitTimer = null;
@@ -119,57 +121,55 @@ export function createOutputManager({
     blockerId = null;
   }
 
-  function isPreviewOpen(current = bridge) {
-    const preview = current?.previewWindow;
-    return Boolean(
-      preview && !(typeof preview.isDestroyed === "function" && preview.isDestroyed()),
-    );
+  /** What each window that takes frames is called in the log. */
+  const TARGET_NAMES = { interface: "the interface", outputWindow: "the output window" };
+
+  function forwardStatus() {
+    return { mirror: forwards.has("interface"), outputWindow: forwards.has("outputWindow") };
   }
 
-  function watchPreview(current) {
-    const preview = current.previewWindow;
-    if (!preview || typeof preview.once !== "function") return;
-    preview.once("closed", () => {
-      if (bridge !== current) return;
-      set({ previewOpen: false });
-      onPreviewClosed();
-    });
-  }
-
-  /** Forward the bridge's frames to the interface window, when it asked for them. */
-  function forwardToMirror(current) {
-    if (!mirrorTarget || typeof current?.forwardFrames !== "function") return;
+  /** Forward the bridge's frames to one window that asked for them. */
+  function forwardTo(current, key) {
+    const target = targets.get(key);
+    if (!target || typeof current?.forwardFrames !== "function") return;
+    const name = TARGET_NAMES[key] ?? key;
     try {
-      const forward = current.forwardFrames(mirrorTarget, {
+      const forward = current.forwardFrames(target, {
         onStatus: (result) => {
           if (bridge !== current) return;
-          if (result.ok) log.info("the interface receives the output's frames");
-          else log.warn(`forwarding frames to the interface failed: ${result.reason}`);
+          if (result.ok) log.info(`${name} receives the output's frames`);
+          else log.warn(`forwarding frames to ${name} failed: ${result.reason}`);
         },
       });
       if (forward.active) {
-        mirrorForward = forward;
+        forwards.set(key, forward);
       } else {
-        log.warn("could not forward frames to the interface");
+        log.warn(`could not forward frames to ${name}`);
       }
     } catch (error) {
-      log.warn(`could not forward frames to the interface: ${describeError(error)}`);
+      log.warn(`could not forward frames to ${name}: ${describeError(error)}`);
     }
   }
 
   /**
-   * The webContents to forward every frame to (the interface window), or null
-   * to stop. Only set it while that page has a receiver for the frames: one
-   * without makes each frame wait out a timeout.
+   * The webContents to forward every frame to under `key` ("interface" or
+   * "outputWindow"), or null to stop. Only set it while that page has a
+   * receiver for the frames: one without makes each frame wait out a timeout.
    */
-  function setMirrorTarget(contents) {
+  function setFrameTarget(key, contents) {
     const target = contents ?? null;
-    if (target === mirrorTarget) return;
-    mirrorForward?.dispose();
-    mirrorForward = null;
-    mirrorTarget = target;
-    if (bridge) forwardToMirror(bridge);
-    set({ mirror: mirrorForward !== null });
+    if (target === (targets.get(key) ?? null)) return;
+    forwards.get(key)?.dispose();
+    forwards.delete(key);
+    if (target) targets.set(key, target);
+    else targets.delete(key);
+    if (bridge && target) forwardTo(bridge, key);
+    set(forwardStatus());
+  }
+
+  /** The interface window's frames (DesktopMirrorPlugin). */
+  function setMirrorTarget(contents) {
+    setFrameTarget("interface", contents);
   }
 
   function scheduleDropEmit() {
@@ -221,7 +221,6 @@ export function createOutputManager({
         log.warn("output render process is unresponsive");
       });
     }
-    watchPreview(current);
   }
 
   async function start() {
@@ -252,7 +251,6 @@ export function createOutputManager({
       height: settings.height,
       frameRate: settings.frameRate,
       includeAlpha: settings.includeAlpha,
-      previewOpen: false,
       since: null,
     });
     log.info(
@@ -269,7 +267,8 @@ export function createOutputManager({
         includeAlpha: settings.includeAlpha,
         // The output that runs the interface's sketches itself
         rendererUrl: `${url}/output?primary`,
-        preview: { enabled: settings.preview, title: "HYDRACTRL Output Preview" },
+        // The output window shows the frames instead, without the bridge's text on top
+        preview: { enabled: false },
         webPreferences: { backgroundThrottling: false },
       });
     } catch (error) {
@@ -291,14 +290,9 @@ export function createOutputManager({
 
     bridge = created;
     hook(created);
-    forwardToMirror(created);
+    for (const key of targets.keys()) forwardTo(created, key);
     keepAwake();
-    set({
-      state: OUTPUT_STATE.running,
-      since: now(),
-      previewOpen: isPreviewOpen(created),
-      mirror: mirrorForward !== null,
-    });
+    set({ state: OUTPUT_STATE.running, since: now(), ...forwardStatus() });
     log.info("output running");
     return true;
   }
@@ -308,7 +302,7 @@ export function createOutputManager({
     const current = bridge;
     bridge = null;
     // Disposing the bridge ends the forwarding too
-    mirrorForward = null;
+    forwards.clear();
     if (dropEmitTimer !== null) {
       timers.clearTimeout(dropEmitTimer);
       dropEmitTimer = null;
@@ -326,8 +320,8 @@ export function createOutputManager({
       state: OUTPUT_STATE.stopped,
       fps: null,
       since: null,
-      previewOpen: false,
       mirror: false,
+      outputWindow: false,
       error: null,
     });
   }
@@ -385,20 +379,6 @@ export function createOutputManager({
         return;
       }
     }
-
-    if (keys.includes("preview")) {
-      try {
-        if (next.preview) {
-          bridge.openPreview();
-          watchPreview(bridge);
-        } else {
-          bridge.closePreview();
-        }
-        set({ previewOpen: isPreviewOpen() });
-      } catch (error) {
-        log.warn(`preview toggle failed: ${describeError(error)}`);
-      }
-    }
   }
 
   function dispose() {
@@ -412,6 +392,7 @@ export function createOutputManager({
     restart,
     toggle,
     applySettings,
+    setFrameTarget,
     setMirrorTarget,
     getStatus,
     dispose,

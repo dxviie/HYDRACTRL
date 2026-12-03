@@ -3,9 +3,10 @@
  *
  * Wires the pieces together: a logger, persisted settings, the window
  * manager, the server manager (attach or spawn the HYDRACTRL server), the
- * output manager (Syphon/Spout texture sharing), the media library (images
- * and videos dropped on the editor), the menu and the IPC surface for the
- * windows. All state changes fan out through `broadcast()`.
+ * output manager (Syphon/Spout texture sharing), the output window (its
+ * frames on a display of their own), the media library (images and videos
+ * dropped on the editor), the menu and the IPC surface for the windows. All
+ * state changes fan out through `broadcast()`.
  */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -28,6 +29,7 @@ import {
   APP_ID,
   APP_NAME,
   ICON_PATH,
+  OUTPUT_WINDOW_PRELOAD_PATH,
   PRELOAD_PATH,
   RENDERER_DIR,
   resolvePaths,
@@ -38,6 +40,7 @@ import { createLogger, describeError } from "./log.js";
 import { MAX_IMPORT_FILES, createMediaLibrary } from "./media.js";
 import { buildMenuTemplate } from "./menu.js";
 import { createOutputManager } from "./output.js";
+import { createOutputWindow } from "./outputWindow.js";
 import { createSecurityPolicy, isAllowedExternalUrl } from "./security.js";
 import { createServerManager } from "./server.js";
 import { FRAME_RATES, RESOLUTION_PRESETS, createSettingsStore } from "./settings.js";
@@ -82,6 +85,12 @@ function main() {
   const settingsStore = createSettingsStore({ filePath: paths.settingsFile, fs, log });
   settingsStore.load();
   const windowStateStore = createWindowStateStore({ filePath: paths.windowStateFile, fs, log });
+  const outputWindowStateStore = createWindowStateStore({
+    filePath: paths.outputWindowStateFile,
+    fs,
+    log,
+    defaults: {},
+  });
   // Images and videos dropped on the editor go to the media folder, which the
   // server we spawn serves at /media/
   const mediaFolder = () => settingsStore.get().media.folder || paths.mediaDir;
@@ -89,6 +98,7 @@ function main() {
 
   let serverManager = null;
   let outputManager = null;
+  let outputWindow = null;
   let windows = null;
   let lastMenuSignature = null;
   let quitting = false;
@@ -138,6 +148,11 @@ function main() {
         ? outputManager.getStatus()
         : { available: false, protocol: null, state: "stopped", unavailableReason: "loading" },
       settings: settingsStore.get(),
+      // What the output window can fill, and where it is
+      displays: outputWindow ? outputWindow.listDisplays() : [],
+      outputWindow: outputWindow
+        ? outputWindow.getStatus()
+        : { open: false, mode: "off", display: null, missing: false },
       media: getMediaState(),
       presets: RESOLUTION_PRESETS,
       frameRates: FRAME_RATES,
@@ -151,6 +166,7 @@ function main() {
       state.output.available,
       state.server.url,
       state.settings,
+      state.displays,
     ]);
     if (signature === lastMenuSignature) return;
     lastMenuSignature = signature;
@@ -173,6 +189,7 @@ function main() {
     if (changed.length > 0) {
       log.info(`settings changed: ${changed.join(", ")}`);
       if (outputManager) await outputManager.applySettings(settings.output, changed);
+      if (changed.some((key) => key.startsWith("outputWindow."))) outputWindow?.apply();
       // The server we spawned switches folders straight away; one started
       // later gets the folder in its environment
       if (changed.includes("media.folder")) {
@@ -283,7 +300,7 @@ function main() {
     restartOutput: () => outputManager?.restart(),
     setResolution: (width, height) => updateSettings({ output: { width, height } }),
     setFrameRate: (frameRate) => updateSettings({ output: { frameRate } }),
-    setPreview: (preview) => updateSettings({ output: { preview } }),
+    setOutputWindow: (partial) => updateSettings({ outputWindow: partial }),
     setIncludeAlpha: (includeAlpha) => updateSettings({ output: { includeAlpha } }),
     setAutoStart: (autoStart) => updateSettings({ output: { autoStart } }),
     setCodeOverlay: (visible) => updateSettings({ codeOverlay: { visible } }),
@@ -373,6 +390,11 @@ function main() {
     shutdownDone = true;
     log.info("shutting down");
     try {
+      outputWindow?.dispose();
+    } catch (error) {
+      log.warn(`output window dispose failed: ${describeError(error)}`);
+    }
+    try {
       outputManager?.dispose();
     } catch (error) {
       log.warn(`output dispose failed: ${describeError(error)}`);
@@ -441,7 +463,8 @@ function main() {
 
       registerIpc({
         ipcMain,
-        isTrustedSender: (sender) => windows.isTrustedSender(sender),
+        isTrustedSender: (sender) =>
+          windows.isTrustedSender(sender) || Boolean(outputWindow?.isOwnContents(sender)),
         log,
         handlers: {
           getState: () => getAppState(),
@@ -471,6 +494,10 @@ function main() {
             syncMirror();
             return mirrorRequested;
           },
+          outputWindowReady() {
+            if (!outputWindow) throw new Error("The output window isn't open");
+            return outputWindow.pageReady(this.sender);
+          },
         },
       });
 
@@ -484,15 +511,34 @@ function main() {
         },
         getSettings: () => settingsStore.get().output,
         onStatus: () => broadcast(),
-        onPreviewClosed: () => {
-          settingsStore.update({ output: { preview: false } });
-          broadcast();
-        },
         log,
         powerSaveBlocker,
       });
       if (!availability.available) log.warn(`output unavailable: ${availability.reason}`);
       syncMirror();
+
+      outputWindow = createOutputWindow({
+        BrowserWindow,
+        screen,
+        platform: process.platform,
+        preloadPath: OUTPUT_WINDOW_PRELOAD_PATH,
+        rendererDir: RENDERER_DIR,
+        iconPath: ICON_PATH,
+        boundsStore: outputWindowStateStore,
+        log,
+        getSettings: () => settingsStore.get().outputWindow,
+        isAvailable: () => availability.available,
+        getInterfaceWindow: () => windows.getMainWindow(),
+        isQuitting: () => quitting,
+        onFramesWanted: (contents) => outputManager?.setFrameTarget("outputWindow", contents),
+        onUserChange: (partial) => {
+          updateSettings({ outputWindow: partial }).catch((error) =>
+            log.warn(`could not change the output window: ${describeError(error)}`),
+          );
+        },
+        onChange: () => broadcast(),
+      });
+      outputWindow.apply();
 
       const settings = settingsStore.get();
       serverManager = createServerManager({

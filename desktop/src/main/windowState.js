@@ -29,8 +29,13 @@ function intersects(bounds, display) {
 /**
  * @param {object} state - Stored state (may be partial or garbage).
  * @param {Array<{x:number,y:number,width:number,height:number}>} displays - Work areas.
+ * @param {object} [sizes] - The smallest size and the size to start at, for other windows.
  */
-export function sanitizeBounds(state, displays) {
+export function sanitizeBounds(
+  state,
+  displays,
+  { min = MIN_WINDOW_SIZE, defaults = DEFAULT_WINDOW_STATE } = {},
+) {
   const source = state && typeof state === "object" ? state : {};
   const largest = displays.reduce(
     (best, d) => (d.width * d.height > best.width * best.height ? d : best),
@@ -39,13 +44,10 @@ export function sanitizeBounds(state, displays) {
   const maxWidth = largest.width > 0 ? largest.width : Number.POSITIVE_INFINITY;
   const maxHeight = largest.height > 0 ? largest.height : Number.POSITIVE_INFINITY;
 
-  const width = Math.min(
-    maxWidth,
-    Math.max(MIN_WINDOW_SIZE.width, Number(source.width) || DEFAULT_WINDOW_STATE.width),
-  );
+  const width = Math.min(maxWidth, Math.max(min.width, Number(source.width) || defaults.width));
   const height = Math.min(
     maxHeight,
-    Math.max(MIN_WINDOW_SIZE.height, Number(source.height) || DEFAULT_WINDOW_STATE.height),
+    Math.max(min.height, Number(source.height) || defaults.height),
   );
 
   const result = { width, height, maximized: source.maximized === true };
@@ -63,14 +65,19 @@ export function sanitizeBounds(state, displays) {
 
 const silentLog = { info() {}, warn() {}, error() {} };
 
-export function createWindowStateStore({ filePath, fs, log = silentLog }) {
+export function createWindowStateStore({
+  filePath,
+  fs,
+  log = silentLog,
+  defaults = DEFAULT_WINDOW_STATE,
+}) {
   function load() {
     try {
-      if (!fs.existsSync(filePath)) return { ...DEFAULT_WINDOW_STATE };
+      if (!fs.existsSync(filePath)) return { ...defaults };
       return JSON.parse(fs.readFileSync(filePath, "utf8"));
     } catch (error) {
       log.warn(`window state: could not read ${filePath} (${error.message})`);
-      return { ...DEFAULT_WINDOW_STATE };
+      return { ...defaults };
     }
   }
 
