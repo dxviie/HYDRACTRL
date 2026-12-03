@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
+import { join } from "node:path";
 import { OUTPUT_WINDOW_SIZE, createOutputWindow, placementSignature } from "./outputWindow.js";
 import { validateSettings } from "./settings.js";
 
@@ -199,7 +200,8 @@ describe("output window", () => {
       contextIsolation: true,
       backgroundThrottling: false,
     });
-    expect(win.loaded).toEqual(["/app/renderer/output-window.html"]);
+    // join(): Windows writes the path with backslashes
+    expect(win.loaded).toEqual([join("/app/renderer", "output-window.html")]);
     win.emit("ready-to-show");
     expect(win.calls).toContainEqual(["show"]);
     expect(outputWindow.getStatus()).toMatchObject({ open: true, mode: "windowed" });
