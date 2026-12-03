@@ -87,6 +87,13 @@ describe("what is offered where the cursor is", () => {
     expect(result.labels).not.toContain("fast");
   });
 
+  test("HYDRACTRL's own XY pad values, written as they are", async () => {
+    const result = await complete("osc(() => na|");
+    expect(result.labels).toContain("nanoX");
+    expect(result.labels).toContain("nanoY");
+    expect(result.options.find((o) => o.label === "nanoX").apply).toBeUndefined();
+  });
+
   test("names the sketch made itself", async () => {
     const result = await complete("const wobble = 3\nosc(wo|");
     expect(result.labels).toContain("wobble");

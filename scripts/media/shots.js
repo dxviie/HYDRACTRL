@@ -156,8 +156,7 @@ async function xyPadPhysics({ base, out }) {
 
 /** Adding a line with completions and running it. */
 async function codeEditor({ base, out }) {
-  // Chained without its header comments, so the whole chain fits the editor:
-  // it doesn't scroll to follow the cursor below its fold
+  // Chained without its header comments, so the whole chain fits the editor
   const demo = starterCode(1).split("\n").slice(3).join("\n");
   const storage = starterStorage({ "hydractrl-panel-opacity": "68", [slotKey(9)]: demo });
   await withApp(base, { scale: 1.5, storage }, async ({ page }) => {
@@ -185,9 +184,18 @@ async function codeEditor({ base, out }) {
     await rec.hold(0.8);
     await rec.type("o");
     await rec.hold(0.4);
-    await rec.press("Enter", 0.2);
-    await rec.type("osc(2, 0.05), 1.2)");
+    // modulateRotate() goes in with the cursor inside, and its parameter hint
+    await rec.press("Enter", 0.8);
+    await rec.type("os");
     await rec.hold(0.5);
+    await rec.press("Enter", 0.3);
+    await rec.type("2, 0.05");
+    await rec.hold(0.6);
+    // Each ")" steps over the one the editor wrote
+    await rec.type("), 1.2");
+    await rec.hold(0.7);
+    await rec.type(")");
+    await rec.hold(0.4);
     await rec.press("Control+Enter", 2.6);
     await rec.finish();
   });

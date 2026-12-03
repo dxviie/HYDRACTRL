@@ -167,6 +167,17 @@ function sectionOf(name) {
 }
 
 const OWN_SECTION = { name: "your code", rank: 90 };
+// What HYDRACTRL itself gives a sketch to read
+const HYDRACTRL_OPTIONS = [
+  ["nanoX", "Where the XY pad's dot is, from 0 at the left to 1 at the right."],
+  ["nanoY", "Where the XY pad's dot is, from 0 at the bottom to 1 at the top."],
+].map(([label, info]) => ({
+  label,
+  type: "variable",
+  info: `${info} Use it in a function: osc(() => 10 + ${label} * 40)`,
+  section: { name: "hydractrl", rank: 50 },
+  boost: 1,
+}));
 const IO_SECTION = { name: "outputs and inputs", rank: -1 };
 
 function hydraOption(name, { type = "function", boost = 0 } = {}) {
@@ -461,7 +472,13 @@ export async function hydraCompletionSource(context) {
   const javascript = { label: "Math", type: "namespace", info: EXTRA_INFO.Math, boost: -1 };
   return {
     from: place.from,
-    options: [...options, ...io, javascript, ...(await ownNames(context, scope))],
+    options: [
+      ...options,
+      ...io,
+      ...HYDRACTRL_OPTIONS,
+      javascript,
+      ...(await ownNames(context, scope)),
+    ],
     validFor: WORD,
   };
 }

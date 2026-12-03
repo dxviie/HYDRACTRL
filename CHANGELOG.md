@@ -27,8 +27,8 @@ version and the desktop app share one version number; see
   chain's dot it offers what chains take (and opens on the dot itself), after
   `a.` the audio, after `s0.` the ways to open an input, after an array its
   helpers, inside `.out(` the outputs, inside `.ease("` the easings, and at
-  the start of a line what starts one, including names your sketch made and
-  `Math`. Nothing pops up in comments or strings. Letters can be skipped
+  the start of a line what starts one, including names your sketch made,
+  the XY pad's `nanoX` and `nanoY`, and `Math`. Nothing pops up in comments or strings. Letters can be skipped
   (`modr` finds `modulateRotate`), common functions come first, and the list
   is grouped by kind. Accepting a function writes `name()` with the cursor
   inside, and a hint above the line shows its parameters, the current one
