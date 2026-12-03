@@ -4,7 +4,7 @@
  */
 
 import { autocompletion, startCompletion } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { Compartment, EditorState } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -13,8 +13,9 @@ import { monokai } from "@uiw/codemirror-theme-monokai";
 import { solarizedDark } from "@uiw/codemirror-theme-solarized";
 import { insertLines } from "./editorInsert.js";
 import { lightEditorTheme, popEditorTheme } from "./editorThemes.js";
-import { hydraCallHelp, hydraCompletionSource } from "./hydraCompletion.js";
+import { hydraCallHelp, hydraCompletionSource, otherTab } from "./hydraCompletion.js";
 import { flashCode, runFlash } from "./runFlash.js";
+import { createTabHistory } from "./tabHistory.js";
 
 // Language compartment for JavaScript with Hydra extensions
 const languageCompartment = new Compartment();
@@ -188,6 +189,11 @@ export function createCodeMirrorEditor(container, initialCode = "") {
     return themeMapping.default;
   }
 
+  // Undo and redo for each tab on its own (Sketch, Setup)
+  const tabHistory = createTabHistory();
+  // The editor object below, once made: the tabs add getTabCode to it
+  let editor = null;
+
   // Create initial editor state
   const startState = EditorState.create({
     doc: initialCode,
@@ -196,7 +202,7 @@ export function createCodeMirrorEditor(container, initialCode = "") {
       highlightActiveLineGutter(),
       // Our custom Ctrl+Enter keymap comes first for highest priority
       ctrlEnterKeymap,
-      history(), // Add history extension
+      tabHistory.extension,
       keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
       languageCompartment.of(javascript()),
       hydraTheme, // Base editor styling
@@ -215,6 +221,13 @@ export function createCodeMirrorEditor(container, initialCode = "") {
         closeOnBlur: true,
       }),
       hydraCallHelp,
+      // The tab not shown, whose helpers the hint and suggestions know too
+      otherTab.of(() => {
+        const tab = editor?.getCurrentTab?.();
+        if (!tab || typeof editor.getTabCode !== "function") return null;
+        const other = tab === "setup" ? "main" : "setup";
+        return { tab: other, code: editor.getTabCode(other) };
+      }),
     ],
   });
 
@@ -244,12 +257,16 @@ export function createCodeMirrorEditor(container, initialCode = "") {
   themeObserver.observe(document.body, { attributes: true });
 
   // Create an object to simplify the integration
-  const editor = {
+  editor = {
     getCode: () => view.state.doc.toString(),
     setCode: (code) => {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: code },
       });
+    },
+    // Show another tab's code, each tab with its own undo history
+    switchTab: (from, to, code) => {
+      view.dispatch(tabHistory.switchTab(view.state, from, to, code));
     },
     focus: () => view.focus(),
     // The cursor, as offsets into the code: { anchor, head }

@@ -7,7 +7,10 @@
  * through the document itself, which holds the setup code while that tab
  * is open.
  *
- * @param {{ getCode: () => string, setCode: (code: string) => void }} editor
+ * @param {{ getCode: () => string, setCode: (code: string) => void,
+ *   switchTab?: (from: "main" | "setup", to: "main" | "setup", code: string) => void }} editor
+ *   `switchTab`, when there is one, shows a tab's code with its own undo
+ *   history (so undo never brings the other tab's code back).
  * @param {object} [options]
  * @param {string} [options.main] - The sketch to start with (the document's).
  * @param {string} [options.setup] - The setup code to start with.
@@ -29,9 +32,11 @@ export function createEditorTabs(editor, options = {}) {
   function show(tab) {
     if (!Object.hasOwn(code, tab) || tab === current) return;
     keep();
-    if (current === "setup") saveSetup(code.setup);
+    const previous = current;
+    if (previous === "setup") saveSetup(code.setup);
     current = tab;
-    editor.setCode(code[tab]);
+    if (editor.switchTab) editor.switchTab(previous, tab, code[tab]);
+    else editor.setCode(code[tab]);
     onShow(tab);
   }
 

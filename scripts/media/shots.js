@@ -245,7 +245,8 @@ async function multipleThemes({ base, out }) {
     await place(page, ".stats-panel", { left: statsLeft, top: 162 });
     await page.evaluate(() => {
       // Start the view at src(s0), however the lines above it wrap
-      const content = document.querySelector("#editor-content");
+      // (CodeMirror scrolls its own code)
+      const content = document.querySelector("#editor-content .cm-scroller");
       const lines = [...content.querySelectorAll(".cm-line")];
       const line = lines.find((el) => el.textContent.startsWith("src("));
       if (line) {

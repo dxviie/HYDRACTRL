@@ -12,6 +12,10 @@
  * hydra function's brackets, a hint shows its parameters, the current one
  * marked, with what it does.
  *
+ * The sketch's own helpers and the functions it registers with setFunction
+ * are offered and hinted too, from both tabs (`sketchFunctions.js`): the
+ * editor tells it the other tab's code through `otherTab`.
+ *
  * Everything reads the editor state only (the syntax tree of the code), so it
  * is tested without a page.
  */
@@ -19,6 +23,7 @@ import { localCompletionSource, scopeCompletionSource } from "@codemirror/lang-j
 import { syntaxTree } from "@codemirror/language";
 import {
   EditorSelection,
+  Facet,
   Prec,
   RangeSet,
   RangeValue,
@@ -28,6 +33,7 @@ import {
 import { EditorView, keymap, showTooltip } from "@codemirror/view";
 
 import hydraData from "../data/hydra-functions.json" assert { type: "json" };
+import { combineScopes, scanCode } from "./sketchFunctions.js";
 
 // --- what there is to offer ------------------------------------------------
 
@@ -185,21 +191,59 @@ const ioOption = (name, boost = 0) => ({
   boost,
 });
 
+// --- what the sketch makes itself ------------------------------------------
+
+/**
+ * The other tab's code, `{ tab: "main" | "setup", code }`, from a function
+ * the editor provides; without one only the open tab counts.
+ */
+export const otherTab = Facet.define({ combine: (values) => values[0] ?? null });
+
+const EMPTY_SCOPE = { helpers: new Map(), registered: new Map() };
+const isChain = (node, read) => receiverKind(read, node) === "chain";
+
+// One reading per version of the open tab's syntax tree, and of the other
+// tab's code, so moving the cursor costs nothing
+const openScans = new WeakMap();
+let otherScan = { code: null, scan: null };
+
+/** The helpers and registered functions the open tab can call. */
+export function sketchScope(state) {
+  const tree = syntaxTree(state);
+  let open = openScans.get(tree);
+  if (!open) {
+    open = scanCode(state.doc.toString(), { tree, isTexture: isChain });
+    openScans.set(tree, open);
+  }
+  const other = state.facet(otherTab)?.();
+  if (!other?.code) return combineScopes(open, null);
+  if (otherScan.code !== other.code) {
+    otherScan = { code: other.code, scan: scanCode(other.code, { isTexture: isChain }) };
+  }
+  return combineScopes(open, otherScan.scan, other.tab);
+}
+
+/** Functions registered with setFunction that go on a chain (not sources). */
+function registeredMethods(scope) {
+  return [...scope.registered.values()].filter((r) => r.type !== "src").map((r) => r.name);
+}
+
 // --- where the cursor is ---------------------------------------------------
 
-const textOf = (state, node) => state.sliceDoc(node.from, node.to);
+const reader = (state) => (node) => state.sliceDoc(node.from, node.to);
 
 /**
  * What the thing before a dot is: "chain" (a hydra chain), "array", "audio"
  * (`a`), "input" (s0–s3), "output" (o0–o3, which take nothing), "js" (Math
  * and friends), "other" (a name of the sketch's own, or p5's), or null when
- * nothing follows its dot (a number, `.out()`'s result).
+ * nothing follows its dot (a number, `.out()`'s result). `read` gives a
+ * node's text; `scope` is what the sketch defines (`sketchScope`).
  */
-export function receiverKind(state, node) {
+export function receiverKind(read, node, scope = EMPTY_SCOPE) {
   if (!node) return null;
   switch (node.name) {
     case "VariableName": {
-      const name = textOf(state, node);
+      const name = read(node);
       if (name === "a") return "audio";
       if (/^s[0-3]$/.test(name)) return "input";
       if (/^o[0-3]$/.test(name)) return "output";
@@ -209,21 +253,26 @@ export function receiverKind(state, node) {
     case "ArrayExpression":
       return "array";
     case "ParenthesizedExpression":
-      return receiverKind(state, node.firstChild?.nextSibling);
+      return receiverKind(read, node.firstChild?.nextSibling, scope);
     case "CallExpression": {
       const callee = node.firstChild;
       if (callee?.name === "VariableName") {
-        const name = textOf(state, callee);
-        return SOURCES.includes(name) ? "chain" : "other";
+        const name = read(callee);
+        const helper = scope.helpers.get(name);
+        if (helper) return helper.returnsTexture ? "chain" : "other";
+        const source = SOURCES.includes(name) || scope.registered.get(name)?.type === "src";
+        return source ? "chain" : "other";
       }
       if (callee?.name === "MemberExpression") {
         const property = callee.lastChild;
-        const name = property?.name === "PropertyName" ? textOf(state, property) : "";
-        const before = receiverKind(state, callee.firstChild);
+        const name = property?.name === "PropertyName" ? read(property) : "";
+        const before = receiverKind(read, callee.firstChild, scope);
         if (before === "array" && ARRAY_METHODS.includes(name)) return "array";
         if (name === "out") return null;
         if (before === "chain" || before === "other") {
-          return CHAIN_METHODS.includes(name) ? "chain" : "other";
+          const method = scope.registered.get(name);
+          const chains = CHAIN_METHODS.includes(name) || (method && method.type !== "src");
+          return chains ? "chain" : "other";
         }
         return null;
       }
@@ -235,7 +284,8 @@ export function receiverKind(state, node) {
 }
 
 /** The call whose brackets hold `node`, and which argument it is. */
-function enclosingCall(state, node, pos) {
+function enclosingCall(state, node, pos, scope = EMPTY_SCOPE) {
+  const read = reader(state);
   for (let n = node; n; n = n.parent) {
     if (n.name !== "ArgList") continue;
     const closed = n.lastChild?.name === ")";
@@ -248,12 +298,12 @@ function enclosingCall(state, node, pos) {
     const callee = call?.firstChild;
     if (!callee) return null;
     if (callee.name === "VariableName") {
-      return { name: textOf(state, callee), receiver: null, index, args: n };
+      return { name: read(callee), receiver: null, index, args: n };
     }
     if (callee.name === "MemberExpression" && callee.lastChild?.name === "PropertyName") {
       return {
-        name: textOf(state, callee.lastChild),
-        receiver: receiverKind(state, callee.firstChild),
+        name: read(callee.lastChild),
+        receiver: receiverKind(read, callee.firstChild, scope),
         index,
         args: n,
       };
@@ -264,10 +314,10 @@ function enclosingCall(state, node, pos) {
 }
 
 /** The names that go after a dot on a receiver of this kind. */
-function membersFor(kind) {
+function membersFor(kind, scope = EMPTY_SCOPE) {
   switch (kind) {
     case "chain":
-      return CHAIN_METHODS;
+      return [...CHAIN_METHODS, ...registeredMethods(scope)];
     case "array":
       return ARRAY_METHODS;
     case "audio":
@@ -275,7 +325,7 @@ function membersFor(kind) {
     case "input":
       return SOURCE_INITS;
     case "other":
-      return [...CHAIN_METHODS, ...P5_MEMBERS];
+      return [...CHAIN_METHODS, ...registeredMethods(scope), ...P5_MEMBERS];
     default:
       return [];
   }
@@ -288,11 +338,11 @@ function membersFor(kind) {
  * - `{ kind: "output" | "texture" | "expression", from, word }` elsewhere
  * - null in comments, strings and numbers
  */
-export function completionPlace(state, pos) {
+export function completionPlace(state, pos, scope = sketchScope(state)) {
   const node = syntaxTree(state).resolveInner(pos, -1);
   if (/Comment/.test(node.name)) return null;
   if (node.name === "String" || node.name === "TemplateString") {
-    const call = enclosingCall(state, node, pos);
+    const call = enclosingCall(state, node, pos, scope);
     if (call?.name === "ease" && call.index === 0 && call.receiver === "array") {
       const quote = state.sliceDoc(node.from, node.from + 1);
       const closed = node.to - node.from > 1 && state.sliceDoc(node.to - 1, node.to) === quote;
@@ -308,21 +358,23 @@ export function completionPlace(state, pos) {
     if (member?.name !== "MemberExpression") return null;
     return {
       kind: "member",
-      receiver: receiverKind(state, member.firstChild),
+      receiver: receiverKind(reader(state), member.firstChild, scope),
       from: node.name === "." ? pos : node.from,
     };
   }
 
   const word = node.name === "VariableName" ? node : null;
   const from = word ? word.from : pos;
-  const call = enclosingCall(state, node, pos);
-  if (call) {
+  const call = enclosingCall(state, node, pos, scope);
+  if (call && !(call.receiver === null && scope.helpers.has(call.name))) {
     if ((call.name === "out" && call.receiver) || (call.name === "render" && !call.receiver)) {
       return { kind: "output", from, word: !!word };
     }
+    const registered = scope.registered.get(call.name);
+    const combines = registered?.type === "combine" || registered?.type === "combineCoord";
     const takesTexture =
       (call.name === "src" && !call.receiver) ||
-      (call.receiver && TAKES_TEXTURE.has(call.name) && call.name !== "src");
+      (call.receiver && (TAKES_TEXTURE.has(call.name) || combines) && call.name !== "src");
     if (takesTexture && call.index === 0) return { kind: "texture", from, word: !!word };
   }
   return { kind: "expression", from, word: !!word };
@@ -332,29 +384,56 @@ export function completionPlace(state, pos) {
 
 const WORD = /^[\w$]*$/;
 
-async function ownNames(context) {
+const REGISTERED_SECTION = { name: "setFunction", rank: 89 };
+
+/** A helper of the sketch's own, or a function it registered. */
+function sketchOption(fn, section, type = "function") {
+  const doc = [
+    fn.summary,
+    ...fn.params.filter((p) => p.description).map((p) => `${p.name}: ${p.description}`),
+  ];
+  return {
+    label: fn.name,
+    type,
+    detail: `(${fn.params.map((p) => p.label).join(", ")})`,
+    info: doc.filter(Boolean).join("\n") || undefined,
+    section,
+    apply: applyCall(fn.name),
+  };
+}
+
+async function ownNames(context, scope) {
   const result = await localCompletionSource(context);
-  return (result?.options ?? []).map((option) => ({
-    ...option,
-    section: OWN_SECTION,
-    boost: -1,
-  }));
+  const locals = (result?.options ?? [])
+    .filter((option) => !scope.helpers.has(option.label))
+    .map((option) => ({ ...option, section: OWN_SECTION, boost: -1 }));
+  const helpers = [...scope.helpers.values()].map((fn) => sketchOption(fn, OWN_SECTION));
+  const sources = [...scope.registered.values()]
+    .filter((fn) => fn.type === "src")
+    .map((fn) => sketchOption(fn, REGISTERED_SECTION));
+  return [...helpers, ...sources, ...locals];
 }
 
 /** The completions for a CodeMirror CompletionContext, or null. */
 export async function hydraCompletionSource(context) {
-  const place = completionPlace(context.state, context.pos);
+  const scope = sketchScope(context.state);
+  const place = completionPlace(context.state, context.pos, scope);
   if (!place) return null;
 
   if (place.kind === "member") {
     if (place.receiver === "js") return scopeCompletionSource(globalThis)(context);
-    const names = membersFor(place.receiver);
+    const names = membersFor(place.receiver, scope);
     if (!names.length) return null;
-    const options = names.map((name) =>
-      P5_MEMBERS.includes(name)
-        ? { label: name, type: "property", info: P5_INFO, section: { name: "p5", rank: 99 } }
-        : hydraOption(name, { type: place.receiver === "chain" ? "method" : "function" }),
-    );
+    const options = names.map((name) => {
+      if (P5_MEMBERS.includes(name)) {
+        return { label: name, type: "property", info: P5_INFO, section: { name: "p5", rank: 99 } };
+      }
+      const registered = scope.registered.get(name);
+      if (registered && !hydraData.functions[name]) {
+        return sketchOption(registered, REGISTERED_SECTION, "method");
+      }
+      return hydraOption(name, { type: place.receiver === "chain" ? "method" : "function" });
+    });
     return { from: place.from, options, validFor: WORD };
   }
 
@@ -382,7 +461,7 @@ export async function hydraCompletionSource(context) {
   const javascript = { label: "Math", type: "namespace", info: EXTRA_INFO.Math, boost: -1 };
   return {
     from: place.from,
-    options: [...options, ...io, javascript, ...(await ownNames(context))],
+    options: [...options, ...io, javascript, ...(await ownNames(context, scope))],
     validFor: WORD,
   };
 }
@@ -487,23 +566,60 @@ const parenHandling = [
 
 // --- the parameter hint ------------------------------------------------------
 
+const nativeParams = (name) =>
+  (hydraData.functions[name]?.params ?? []).map((p) => ({
+    name: p.name,
+    label: p.default !== undefined ? `${p.name} = ${p.default}` : p.name,
+    description: p.description,
+  }));
+
 /**
- * The hydra function whose brackets hold the cursor, the innermost one when
- * calls nest (`osc(() => Math.sin(time))` is osc's), with its parameters and
- * which one the cursor is on: `{ name, params, index, at }`, or null.
+ * What the call `call` (from `enclosingCall`) is, when it is one the hint
+ * knows: `{ name, params: [{ name, label, description?, rest? }], summary? }`.
+ * A helper of the sketch's own wins over a hydra function of the same name.
  */
-export function signatureAt(state, pos) {
+function knownCall(call, scope) {
+  if (call.receiver === null) {
+    const helper = scope.helpers.get(call.name);
+    if (helper) return helper;
+    const registered = scope.registered.get(call.name);
+    if (registered?.type === "src") return registered;
+    if ([...SOURCES, ...SETTINGS].includes(call.name)) {
+      return { name: call.name, params: nativeParams(call.name) };
+    }
+    return null;
+  }
+  if (!membersFor(call.receiver, scope).includes(call.name)) return null;
+  if (call.receiver === "chain" || call.receiver === "other") {
+    const registered = scope.registered.get(call.name);
+    if (registered && registered.type !== "src") return registered;
+  }
+  return { name: call.name, params: nativeParams(call.name) };
+}
+
+/**
+ * The function whose brackets hold the cursor, the innermost one the hint
+ * knows when calls nest (`osc(() => Math.sin(time))` is osc's): hydra's, or
+ * the sketch's own. `{ name, params, summary, index, at }`, where `index` is
+ * the parameter the cursor is on (the last one, when that gathers the rest),
+ * or null.
+ */
+export function signatureAt(state, pos, scope = sketchScope(state)) {
   let node = syntaxTree(state).resolveInner(pos, -1);
   while (node) {
-    const call = enclosingCall(state, node, pos);
+    const call = enclosingCall(state, node, pos, scope);
     if (!call) return null;
-    const known =
-      call.receiver === null
-        ? [...SOURCES, ...SETTINGS].includes(call.name)
-        : membersFor(call.receiver).includes(call.name);
-    const params = hydraData.functions[call.name]?.params ?? [];
-    if (known && params.length) {
-      return { name: call.name, params, index: call.index, at: call.args.from };
+    const known = knownCall(call, scope);
+    if (known?.params.length) {
+      const last = known.params.length - 1;
+      const index = call.index > last && known.params[last].rest ? last : call.index;
+      return {
+        name: known.name,
+        params: known.params,
+        summary: known.summary || undefined,
+        index,
+        at: call.args.from,
+      };
     }
     node = call.args.parent?.parent; // look further out
   }
@@ -538,7 +654,7 @@ const hintState = StateField.define({
     ),
 });
 
-function renderHint({ name, params, index }) {
+function renderHint({ name, params, summary, index }) {
   const dom = document.createElement("div");
   dom.className = "cm-hydra-signature";
   const line = document.createElement("div");
@@ -547,13 +663,19 @@ function renderHint({ name, params, index }) {
   params.forEach((param, i) => {
     if (i > 0) line.append(", ");
     const span = document.createElement("span");
-    span.textContent =
-      param.default !== undefined ? `${param.name} = ${param.default}` : param.name;
+    span.textContent = param.label;
     if (i === index) span.className = "cm-hydra-signature-current";
     line.append(span);
   });
   line.append(")");
   dom.append(line);
+  // What a helper does, from the comment above it
+  if (summary) {
+    const about = document.createElement("div");
+    about.className = "cm-hydra-signature-about cm-hydra-signature-summary";
+    about.textContent = summary;
+    dom.append(about);
+  }
   const current = params[index];
   if (current?.description) {
     const about = document.createElement("div");
@@ -578,6 +700,8 @@ const hintKeys = Prec.low(
 );
 
 const hintTheme = EditorView.baseTheme({
+  // Only while typing here: not over the page once the editor lost focus
+  "&:not(.cm-focused) .cm-tooltip.cm-hydra-signature": { display: "none" },
   ".cm-tooltip.cm-hydra-signature": {
     padding: "3px 8px",
     maxWidth: "min(560px, 90vw)",
@@ -595,6 +719,11 @@ const hintTheme = EditorView.baseTheme({
     opacity: "0.75",
     fontFamily: "var(--font-ui)",
     whiteSpace: "normal",
+    // A helper's own comment can run long: three lines at most
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: "3",
+    overflow: "hidden",
   },
 });
 

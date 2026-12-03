@@ -11,20 +11,22 @@ import {
   completionPlace,
   deleteWrittenPair,
   hydraCompletionSource,
+  otherTab,
   overtype,
   signatureAt,
   writtenParens,
 } from "./hydraCompletion.js";
 
-// "|" marks the cursor
-function stateAt(code) {
+// "|" marks the cursor; `other` is the tab not shown, `{ tab, code }`
+function stateAt(code, other = null) {
   const pos = code.indexOf("|");
   const doc = code.slice(0, pos) + code.slice(pos + 1);
-  return { state: EditorState.create({ doc, extensions: [javascript(), writtenParens] }), pos };
+  const extensions = [javascript(), writtenParens, otherTab.of(() => other)];
+  return { state: EditorState.create({ doc, extensions }), pos };
 }
 
-async function complete(code, explicit = false) {
-  const { state, pos } = stateAt(code);
+async function complete(code, explicit = false, other = null) {
+  const { state, pos } = stateAt(code, other);
   const result = await hydraCompletionSource(new CompletionContext(state, pos, explicit));
   return result && { ...result, labels: result.options.map((o) => o.label) };
 }
@@ -213,5 +215,85 @@ describe("the parameter hint", () => {
     expect(at("osc|")).toBeNull();
     expect(at("osc(10)|")).toBeNull();
     expect(at("foo(|")).toBeNull();
+  });
+});
+
+describe("the sketch's own functions", () => {
+  const SETUP = {
+    tab: "setup",
+    code: `/**
+ * Keeps a value between two others.
+ * @param value - what to keep in
+ * @param min - lowest it goes
+ */
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
+const carrier = () => osc(40)
+const sum = (first, ...rest) => rest.reduce((a, b) => a + b, first)
+setFunction({ name: "rowStretch", type: "coord", inputs: [{ name: "amount", default: 0.5 }] })
+setFunction({ name: "plasma", type: "src", inputs: [{ name: "scale", default: 3 }] })
+`,
+  };
+  const hint = (code, other = SETUP) => {
+    const { state, pos } = stateAt(code, other);
+    const found = signatureAt(state, pos);
+    return (
+      found && {
+        name: found.name,
+        current: found.params[found.index]?.label,
+        about: found.params[found.index]?.description,
+        summary: found.summary,
+      }
+    );
+  };
+
+  test("the hint shows a Setup helper in the sketch, with its comment", () => {
+    expect(hint("clamp(0.5, |")).toEqual({
+      name: "clamp",
+      current: "min",
+      about: "lowest it goes",
+      summary: "Keeps a value between two others.",
+    });
+  });
+
+  test("a helper's last rest parameter takes every further argument", () => {
+    expect(hint("sum(1, 2, 3, |").current).toBe("...rest");
+  });
+
+  test("a helper declared in the open tab counts too, before it runs", () => {
+    expect(hint("const wobble = (speed, depth) => 1\nwobble(1, |", null).current).toBe("depth");
+  });
+
+  test("a helper that gives back a chain takes chain methods", async () => {
+    expect(hint("carrier().diff(|").name).toBe("diff");
+    expect((await complete("carrier().|", false, SETUP)).labels).toContain("kaleid");
+  });
+
+  test("functions registered with setFunction, as sources and on a chain", async () => {
+    expect(hint("plasma(|")).toMatchObject({ name: "plasma", current: "scale = 3" });
+    expect(hint("osc().rowStretch(|")).toMatchObject({
+      name: "rowStretch",
+      current: "amount = 0.5",
+    });
+    expect((await complete("osc().row|", false, SETUP)).labels).toContain("rowStretch");
+    expect((await complete("pla|", false, SETUP)).labels).toContain("plasma");
+  });
+
+  test("helpers are suggested with their parameters, and written as calls", async () => {
+    const result = await complete("cla|", false, SETUP);
+    const clamp = result.options.find((o) => o.label === "clamp");
+    expect(clamp.detail).toBe("(value, min, max)");
+    expect(clamp.info).toContain("Keeps a value between two others.");
+    expect(typeof clamp.apply).toBe("function");
+    expect(result.labels.filter((label) => label === "clamp")).toHaveLength(1);
+  });
+
+  test("a helper named like a hydra function wins", () => {
+    expect(hint("function shape(points) {}\nshape(|", null).current).toBe("points");
+  });
+
+  test("Setup sees only the sketch's function declarations", () => {
+    const sketch = { tab: "main", code: "function hoisted(a, b) {}\nconst later = (c) => c" };
+    expect(hint("hoisted(1, |", sketch).current).toBe("b");
+    expect(hint("later(|", sketch)).toBeNull();
   });
 });

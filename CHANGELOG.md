@@ -33,6 +33,24 @@ version and the desktop app share one version number; see
   is grouped by kind. Accepting a function writes `name()` with the cursor
   inside, and a hint above the line shows its parameters, the current one
   marked, with what it does.
+- The hint and the suggestions know the functions your code makes, in both
+  tabs and before it runs: a helper in Setup such as
+  `const clamp = (value, min, max) => …` shows its parameters in the sketch,
+  with what a `/** … @param min - lowest it goes */` comment above it says,
+  and functions registered with `setFunction` are offered and hinted like
+  hydra's own (ported from Antonio Moreno's
+  [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
+
+### Fixed
+
+- Undo and redo stay in their tab: undo in Setup no longer brings the
+  sketch's code into it (or the other way round), which could end up saving
+  Setup into a scene slot (ported from Antonio Moreno's
+  [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
+- In a sketch longer than the editor, the editor scrolls to the cursor
+  again, and the suggestions show wherever it is (ported from Antonio
+  Moreno's work in #28).
+- The parameter hint goes away when you click outside the editor.
 
 ## [1.2.2] - 2026-11-13
 
