@@ -16,7 +16,8 @@ implementations:
 | `SlotAdvancePlugin` | `slot-advance` | "Move to next slot on save" behavior, wrapping across banks. |
 | `CodeOverlayPlugin` | `code-overlay` | The editor's code over the visuals as you type, with a RUNNING/EDITED tag, marks on the lines not run yet, the run flash and the scenes and slots: on every output, here while the UI is hidden, switched by the second Ctrl/⌘+` press and set in the system panel. |
 | `BreakoutPlugin` | `breakout-view` | Opens the visualization in a separate window at a chosen resolution. |
-| `OutputSyncPlugin` | `output-sync` | Mirrors every run, the XY-pad values and the audio input chosen to external outputs (`/output` pages) over the server's WebSocket. |
+| `OutputSyncPlugin` | `output-sync` | Mirrors every run, the XY-pad values, the audio input chosen and the tempo to external outputs (`/output` pages) over the server's WebSocket. |
+| `TempoPlugin` | `tempo` | The BPM widget (metronome button in the SYSTEM panel's title bar): tap tempo (also Alt/⌥+T), ±1, ½×, 2× and LOCK, which keeps hydra's `bpm` on the tempo's beat on every hydra instance and output (see `src/client/core/tempo.js`), and LINK where the server has Ableton Link. Not on phones. |
 | `DesktopOutputPlugin` | `desktop-output` | Inside the desktop app: Syphon/Spout output status, Start/Stop and a settings shortcut in the stats panel. No-op in a browser. |
 | `DesktopMirrorPlugin` | `desktop-mirror` | Inside the desktop app: shows the Syphon/Spout output's own frames instead of rendering every sketch a second time, and runs sketches on that output. No-op in a browser. |
 | `DesktopMediaPlugin` | `desktop-media` | Inside the desktop app: images and videos dropped on the editor go to the media folder, and the editor gets a line that loads each one into a free source. No-op in a browser. |
@@ -94,6 +95,11 @@ export function createMyPlugin() {
 | `sketch:loaded-from-url` | `{}` | A sketch was loaded from a `#sketch=` URL. |
 | `audio:suspended` / `audio:flatline` / `audio:recovered` | `{ at }` | Audio watchdog state changes. |
 | `audio:input` | `{ choice, device, missing, listening, error }` | The audio input chosen for `a.fft`, the one in use or the inputs connected changed. `choice` and `device` are `{ deviceId, label }`, or `null` for the system default; `missing` says the chosen input isn't connected (the output sync plugin sends the choice to the outputs). |
+| `tempo:changed` | `{ locked, bpm, anchor, source }` | The BPM widget's tempo changed, and once at startup: `anchor` is when beat 1 fell, in ms since the epoch; `source` is `"local"`, or `"link"` for Ableton Link's (tempo plugin; the output sync plugin sends the local ones to the server). |
+| `tempo:link` | `{ enabled }` | The BPM widget wants Ableton Link on or off, and once at startup (tempo plugin; the output sync plugin asks the server). |
+| `link:status` | `{ available, enabled, peers }` | What the server says of Ableton Link: whether it has it, whether it's on and how many other apps are in the session (output sync plugin). |
+| `link:tempo` | `{ locked, bpm, anchor }` | Ableton Link's tempo, from the server while Link is on (output sync plugin; the tempo plugin takes it). |
+| `tempo:tap` | `{ tempo }` | A tap on the BPM widget's pad or Alt/⌥+T. |
 | `autorun:changed` | `{ enabled }` | Auto-run was toggled (checkbox or Ctrl/⌘+Y). |
 | `slots:advanced` | `{ bank, slot }` | The active slot moved after a save (slot advance plugin). |
 | `breakout:opened` / `breakout:closed` | `{ width, height }` / `{}` | Breakout window lifecycle. |

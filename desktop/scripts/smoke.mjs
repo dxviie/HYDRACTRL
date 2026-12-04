@@ -323,6 +323,18 @@ async function main() {
       state.server.status === "ready" && Boolean(state.server.url),
       JSON.stringify(state.server),
     );
+    // The packaged server loads Ableton Link's library from next to itself,
+    // signed with the app under the hardened runtime
+    if (launch.mode === "packaged") {
+      const capabilities = await fetch(`${state.server.url}/api/capabilities`)
+        .then((response) => response.json())
+        .catch((error) => ({ error: String(error) }));
+      check(
+        "the server has Ableton Link",
+        capabilities.link === true,
+        JSON.stringify(capabilities),
+      );
+    }
     check(
       "app mode reported",
       state.app.packaged === (launch.mode === "packaged"),

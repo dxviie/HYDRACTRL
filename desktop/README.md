@@ -169,18 +169,26 @@ file in its media folder.
   its own, which is handy while developing. That server has no media folder,
   so the app turns down dropped files until you stop it.
 - **Display sleep is blocked** while the output runs.
+- **Ableton Link** comes with the app: the BPM widget's LINK button joins the
+  Link session on your network. The server does the networking. On macOS
+  the app asks once for local network access, and Windows may ask to let
+  `hydractrl.exe` through the firewall; allow it on private networks, or
+  Link sees no other apps.
 - **Linux** runs the interface but has no shared output: neither Syphon nor
   Spout exist there.
 
 ## Develop
 
-Requirements: [Bun](https://bun.sh/) and, on macOS or Windows, nothing else.
-The native texture-sharing module ships prebuilt for macOS (Apple Silicon and
-Intel) and Windows x64.
+Requirements: [Bun](https://bun.sh/), and git, [CMake](https://cmake.org/) and
+a C++ compiler for Ableton Link's library (Xcode's command line tools on
+macOS, Visual Studio's "Desktop development with C++" on Windows; see
+`native/link/README.md`). The native texture-sharing module ships prebuilt
+for macOS (Apple Silicon and Intel) and Windows x64.
 
 ```bash
 # from the repository root
 bun install
+bun run build:link   # Ableton Link for the server that `bun run start` runs
 cd desktop
 bun install          # downloads Electron; if the binary is missing afterwards, run: node node_modules/electron/install.js
 bun run start        # builds the client, starts the server with Bun's watcher, opens the app
@@ -233,8 +241,10 @@ bun run pack         # unpacked directory build for a quick check
 ```
 
 Packaging compiles the server for the target platform with
-`bun build --compile` (see `scripts/build-server.mjs`), stages it with the web
-assets under `resources/server` inside the app, and keeps the native
+`bun build --compile` (see `scripts/build-server.mjs`), builds Ableton Link's
+library for the same target next to it (`scripts/build-link.js` at the
+repository root), stages both with the web assets under `resources/server`
+inside the app, where electron-builder signs them, and keeps the native
 texture-sharing module outside the asar. Intel and Apple Silicon are separate
 builds (`--x64` / `--arm64`); universal binaries are not supported.
 

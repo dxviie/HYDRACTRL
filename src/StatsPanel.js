@@ -1121,6 +1121,8 @@ export function createStatsPanel({ midi = true, breakout = true } = {}) {
   // Return the panel with additional API
   return {
     panel,
+    // The title bar's buttons, for plugins to add their own (the BPM widget's)
+    header: { buttons: buttonsContainer },
     theme: {
       section: themeSection,
       selector: themeSelector,

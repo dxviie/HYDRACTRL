@@ -770,7 +770,8 @@ select option {
 .ui-hidden .editor-container,
 .ui-hidden .stats-panel,
 .ui-hidden .slots-panel,
-.ui-hidden .doc-panel {
+.ui-hidden .doc-panel,
+.ui-hidden .tempo-panel {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -1453,6 +1454,7 @@ input[type="range"]:active::-moz-range-thumb {
 .theme-light .stats-panel,
 .theme-light .slots-panel,
 .theme-light .xy-pad-panel,
+.theme-light .tempo-panel,
 .theme-light .doc-panel,
 .theme-light .info-panel,
 .theme-light .choice-dialog {
@@ -1464,6 +1466,7 @@ input[type="range"]:active::-moz-range-thumb {
 .theme-nineties-pop .stats-panel,
 .theme-nineties-pop .slots-panel,
 .theme-nineties-pop .xy-pad-panel,
+.theme-nineties-pop .tempo-panel,
 .theme-nineties-pop .doc-panel,
 .theme-nineties-pop .info-panel,
 .theme-nineties-pop .choice-dialog {
@@ -1474,6 +1477,7 @@ input[type="range"]:active::-moz-range-thumb {
 .theme-nineties-pop .editor-handle,
 .theme-nineties-pop .stats-handle,
 .theme-nineties-pop .xy-pad-handle,
+.theme-nineties-pop .tempo-handle,
 .theme-nineties-pop .doc-handle,
 .theme-nineties-pop .info-panel-header {
   box-shadow: inset 0 -2px 0 var(--pop-ink);
@@ -1584,6 +1588,7 @@ html {
 .stats-handle,
 .slots-handle,
 .xy-pad-handle,
+.tempo-handle,
 .doc-handle,
 .info-panel-header {
   -webkit-user-select: none;
@@ -1622,5 +1627,204 @@ html {
     position: absolute;
     inset: -14px;
     border-radius: 50%;
+  }
+}
+
+/* BPM widget (TempoPlugin, src/client/core/tempoWidget.js) */
+.tempo-panel {
+  position: absolute;
+  /* Clear of the editor until it is moved, which it remembers */
+  bottom: 20px;
+  left: 20px;
+  /* With the other panels, over the editor */
+  z-index: 100;
+  width: 176px;
+  /* Once dragged it has a top as well as the bottom above: a height keeps it
+     from stretching between the two */
+  height: max-content;
+  background-color: rgba(var(--color-bg-secondary-rgb), var(--panel-opacity));
+  border-radius: var(--panel-radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  font-family: var(--font-ui);
+  color: var(--color-text-primary);
+}
+
+/* All of it fades together, like the other panels */
+.tempo-panel {
+  transition: visibility 0.2s ease, opacity 0.2s ease;
+}
+
+.tempo-panel.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tempo-handle {
+  height: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 3px 0 8px;
+  background-color: rgba(var(--color-bg-tertiary-rgb), var(--panel-opacity));
+  border-radius: var(--panel-radius) var(--panel-radius) 0 0;
+  cursor: move;
+}
+
+.tempo-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+}
+
+.tempo-link-state {
+  margin-left: auto;
+  padding-right: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-accent, #9000ff);
+}
+
+.tempo-close {
+  transition: color 0.15s ease;
+  background: none;
+  border: none;
+  padding: 0 5px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.tempo-close:hover {
+  color: var(--color-error);
+}
+
+.tempo-readout {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px 2px;
+}
+
+.tempo-bpm {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.45;
+}
+
+.tempo-panel.is-locked .tempo-bpm {
+  opacity: 1;
+}
+
+.tempo-beats {
+  display: flex;
+  gap: 5px;
+}
+
+.tempo-beat {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--color-bg-tertiary);
+}
+
+.tempo-beat.is-on {
+  background-color: var(--color-text-primary);
+}
+
+.tempo-beat:first-child.is-on {
+  background-color: var(--color-accent, #9000ff);
+}
+
+.tempo-adjust,
+.tempo-play {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.tempo-play {
+  padding-bottom: 8px;
+}
+
+.tempo-panel button:not(.tempo-close) {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 0;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-tertiary);
+  cursor: pointer;
+  /* Not the global "all", which would fade each button out on its own when
+     the panel hides, and blur the tap flash */
+  transition: background-color 0.08s ease;
+  transform: none;
+}
+
+.tempo-panel button:not(.tempo-close):hover {
+  background-color: var(--color-button-hover);
+}
+
+.tempo-panel .tempo-tap {
+  flex: 2;
+  padding: 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tempo-panel .tempo-tap.is-hit {
+  background-color: var(--color-accent, #9000ff);
+  color: var(--color-on-accent, #fff);
+}
+
+.tempo-panel .tempo-lock[aria-pressed="true"],
+.tempo-panel .tempo-link[aria-pressed="true"] {
+  background-color: var(--color-accent, #9000ff);
+  color: var(--color-on-accent, #fff);
+}
+
+/* The SYSTEM panel's button that shows and hides the widget */
+.tempo-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.tempo-toggle:hover,
+.tempo-toggle.is-active {
+  opacity: 1;
+  color: var(--color-text-primary);
+}
+
+@media (any-pointer: coarse) {
+  .tempo-panel {
+    width: 220px;
+  }
+
+  .tempo-panel .tempo-tap {
+    padding: 18px 0;
+  }
+
+  .tempo-panel button:not(.tempo-close) {
+    padding: 8px 0;
   }
 }

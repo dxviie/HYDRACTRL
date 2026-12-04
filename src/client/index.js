@@ -32,6 +32,7 @@ import { createMidiUiPlugin } from "./plugins/MidiUiPlugin.js";
 import { createMobileUiPlugin } from "./plugins/MobileUiPlugin.js";
 import { createOutputSyncPlugin } from "./plugins/OutputSyncPlugin.js";
 import { createSlotAdvancePlugin } from "./plugins/SlotAdvancePlugin.js";
+import { createTempoPlugin } from "./plugins/TempoPlugin.js";
 import { createUrlSharePlugin, readSketchFromHash } from "./plugins/UrlSharePlugin.js";
 
 // Shared application services: safe storage (never throws on quota errors or
@@ -936,6 +937,8 @@ async function init() {
     pluginHost.register(createSlotAdvancePlugin());
     pluginHost.register(createBreakoutPlugin());
     pluginHost.register(createOutputSyncPlugin());
+    // After output sync, which hears the tempo it starts with
+    pluginHost.register(createTempoPlugin());
     pluginHost.register(createDesktopOutputPlugin());
     pluginHost.register(createDesktopMirrorPlugin());
     pluginHost.register(createDesktopMediaPlugin());

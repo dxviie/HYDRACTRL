@@ -7,8 +7,11 @@
  * has for the outputs: its settings (`overlay:changed`), the editor as you
  * type (`overlay:editor`), the scenes and slots (`overlay:slots`) and the
  * flash of a run (`overlay:flash`). The audio input chosen for a.fft goes
- * out too (`audio:input`), so the outputs listen to the same one. Render
- * heads load `/output` and
+ * out too (`audio:input`), so the outputs listen to the same one, and the
+ * BPM widget's tempo (`tempo:changed`), so they play on the same beat.
+ * Ableton Link runs on the server: the widget's wish (`tempo:link`) goes
+ * there, and what the server says of Link comes back as `link:status` and,
+ * while it is on, Link's tempo as `link:tempo`. Render heads load `/output` and
  * mirror whatever is played here: the companion output app (Syphon/Spout/NDI),
  * an OBS browser source, a TouchDesigner Web Render TOP, another browser...
  *
@@ -65,6 +68,10 @@ export function createOutputSyncPlugin(options = {}) {
       let slots = null;
       // undefined where the page has no say in the audio input
       let audioInput = ctx.audioInputs?.getChoice?.();
+      // null until the BPM widget says
+      let tempo = null;
+      // Whether the BPM widget wants Ableton Link on: undefined until it says
+      let linkWanted;
       let pollMs = STATE_POLL_MS;
       let disposed = false;
 
@@ -120,6 +127,18 @@ export function createOutputSyncPlugin(options = {}) {
         });
       }
 
+      /** `initial` as it connects: the server's Link tempo, if it has one, wins. */
+      function pushTempo(initial = false) {
+        if (!socket || !tempo) return false;
+        const { locked, bpm, anchor } = tempo;
+        return socket.send({ type: "tempo", locked, bpm, anchor, ...(initial ? { initial } : {}) });
+      }
+
+      function pushLink() {
+        if (!socket || linkWanted === undefined) return false;
+        return socket.send({ type: "link", enabled: linkWanted });
+      }
+
       function handleMessage(message) {
         if (message.type === "outputs") {
           const count = Number(message.count) || 0;
@@ -134,6 +153,16 @@ export function createOutputSyncPlugin(options = {}) {
           outputCount = count;
         } else if (message.type === "output-error") {
           ctx.notify(`Output error: ${message.message}`, { type: "error" });
+        } else if (message.type === "link") {
+          const { available, enabled, peers } = message;
+          ctx.events.emit("link:status", {
+            available: available === true,
+            enabled: enabled === true,
+            peers: Number(peers) || 0,
+          });
+        } else if (message.type === "tempo" && message.source === "link") {
+          const { locked, bpm, anchor } = message;
+          ctx.events.emit("link:tempo", { locked, bpm, anchor });
         }
       }
 
@@ -169,6 +198,19 @@ export function createOutputSyncPlugin(options = {}) {
         pushAudioInput();
       });
 
+      const offTempo = ctx.events.on("tempo:changed", (next) => {
+        if (!next || typeof next.bpm !== "number") return;
+        tempo = next;
+        // Link's own tempo came from the server: only the widget's goes back
+        if (next.source !== "link") pushTempo();
+      });
+
+      const offLink = ctx.events.on("tempo:link", ({ enabled } = {}) => {
+        if (typeof enabled !== "boolean") return;
+        linkWanted = enabled;
+        pushLink();
+      });
+
       function schedulePoll() {
         if (pollTimer !== null) clearInterval(pollTimer);
         pollTimer = setInterval(() => pushState(false), pollMs);
@@ -191,10 +233,15 @@ export function createOutputSyncPlugin(options = {}) {
             pushEditor();
             pushSlots();
             pushAudioInput();
+            pushTempo(true);
+            // Only ever turned off by a click: another tab that connects
+            // doesn't take Link away from this one
+            if (linkWanted) pushLink();
           },
           onMessage: handleMessage,
           onClose: () => {
             lastSentState = null;
+            ctx.events.emit("link:status", { available: false, enabled: false, peers: 0 });
           },
           log: (line) => console.warn(`[output-sync] ${line}`),
         });
@@ -223,6 +270,8 @@ export function createOutputSyncPlugin(options = {}) {
           offSlots();
           offFlash();
           offAudioInput();
+          offTempo();
+          offLink();
           offMirror();
           if (pollTimer !== null) clearInterval(pollTimer);
           pollTimer = null;

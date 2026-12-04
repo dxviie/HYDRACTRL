@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type HubLink,
   MAX_AUDIO_INPUT_LENGTH,
   MAX_ERROR_LENGTH,
   MAX_PENDING_RUNS,
   MAX_RUN_ID_LENGTH,
   MAX_SKETCH_LENGTH,
+  MAX_TEMPO_BPM,
   NO_OUTPUT_MESSAGE,
   type OutgoingMessage,
   createOutputHub,
@@ -30,6 +32,8 @@ function joinPrimary(hub: ReturnType<typeof createOutputHub>, id: string) {
 const RUN = { type: "run", id: "run-1", setup: "", main: "osc(3).out()" } as const;
 
 const SKETCH = { type: "sketch", setup: "a.setBins(6)", main: "osc(10).out()" } as const;
+
+const NO_LINK_STATUS = { type: "link", available: false, enabled: false, peers: 0 } as const;
 
 describe("parseIncomingMessage", () => {
   test("accepts JSON strings and pre-parsed objects", () => {
@@ -150,6 +154,30 @@ describe("parseIncomingMessage", () => {
     expect(parseIncomingMessage({ type: "audio", label: long })).toBe(null);
   });
 
+  test("parses the tempo", () => {
+    const tempo = { type: "tempo", locked: true, bpm: 128.5, anchor: 1_700_000_000_000.25 };
+    expect(parseIncomingMessage({ ...tempo, extra: true })).toEqual(tempo);
+    expect(parseIncomingMessage({ ...tempo, locked: false })).toEqual({ ...tempo, locked: false });
+    expect(parseIncomingMessage({ ...tempo, locked: "yes" })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, bpm: 0 })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, bpm: MAX_TEMPO_BPM + 1 })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, bpm: "120" })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, anchor: Number.NaN })).toBe(null);
+    expect(parseIncomingMessage({ type: "tempo", locked: true, bpm: 120 })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, initial: true })).toEqual({ ...tempo, initial: true });
+    expect(parseIncomingMessage({ ...tempo, initial: "yes" })).toEqual(tempo);
+    expect(parseIncomingMessage({ ...tempo, source: "link" })).toEqual(tempo);
+  });
+
+  test("parses Link on and off", () => {
+    expect(parseIncomingMessage({ type: "link", enabled: true })).toEqual({
+      type: "link",
+      enabled: true,
+    });
+    expect(parseIncomingMessage({ type: "link", enabled: "on" })).toBe(null);
+    expect(parseIncomingMessage({ type: "link" })).toBe(null);
+  });
+
   test("parses what the code overlay shows of the editor", () => {
     expect(
       parseIncomingMessage({
@@ -260,6 +288,23 @@ describe("createOutputHub", () => {
     expect(hub.getLastAudio()).toEqual(standard);
   });
 
+  test("fans the tempo out to outputs and replays the latest to a late one", () => {
+    const hub = createOutputHub();
+    join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    const locked = { type: "tempo", locked: true, bpm: 124, anchor: 1000 } as const;
+
+    expect(hub.message("c1", locked)).toBe(true);
+    expect(output.at(-1)).toEqual(locked);
+    expect(hub.message("o1", locked)).toBe(false);
+
+    // Released: a late output hears that, so it doesn't lock to the old tempo
+    const released = { ...locked, locked: false };
+    hub.message("c1", released);
+    expect(join(hub, "o-late", "output")).toEqual([released]);
+    expect(hub.getLastTempo()).toEqual(released);
+  });
+
   test("fans the editor, the slots and the flash out, and replays all but the flash", () => {
     const hub = createOutputHub();
     join(hub, "c1", "controller");
@@ -295,7 +340,7 @@ describe("createOutputHub", () => {
   test("tells controllers how many outputs are connected", () => {
     const hub = createOutputHub();
     const controller = join(hub, "c1", "controller");
-    expect(controller).toEqual([{ type: "outputs", count: 0, primaries: 0 }]);
+    expect(controller).toEqual([{ type: "outputs", count: 0, primaries: 0 }, NO_LINK_STATUS]);
 
     join(hub, "o1", "output");
     join(hub, "o2", "output");
@@ -307,7 +352,7 @@ describe("createOutputHub", () => {
 
     // A controller that joins later learns the current count straight away
     const lateController = join(hub, "c2", "controller");
-    expect(lateController).toEqual([{ type: "outputs", count: 1, primaries: 0 }]);
+    expect(lateController).toEqual([{ type: "outputs", count: 1, primaries: 0 }, NO_LINK_STATUS]);
   });
 
   test("relays output errors to controllers with the output id", () => {
@@ -496,5 +541,147 @@ describe("primary outputs", () => {
     expect(hub.message("o1", { type: "result", id: "run-1", success: true })).toBe(false);
     expect(hub.message("c1", { type: "result", id: "run-1", success: true })).toBe(false);
     expect(controller.filter((m) => m.type === "result")).toHaveLength(0);
+  });
+});
+
+/** A Link session that only records what the hub asks of it. */
+function fakeLink(available = true) {
+  const calls: unknown[][] = [];
+  let enabled = false;
+  let tempo: { bpm: number; anchor: number } | null = null;
+  const link: HubLink = {
+    status: () => ({ available, enabled, peers: enabled ? 2 : 0 }),
+    isEnabled: () => enabled,
+    tempo: () => (enabled ? tempo : null),
+    setEnabled(next, from) {
+      calls.push(["setEnabled", next, from]);
+      enabled = next;
+    },
+    commit(request) {
+      calls.push(["commit", request]);
+      // Peers keep the phase: Link answers with its own anchor
+      tempo = { bpm: request.bpm, anchor: 5000 };
+      return true;
+    },
+  };
+  const setTempo = (next: { bpm: number; anchor: number }) => {
+    tempo = next;
+  };
+  return { link, calls, setTempo };
+}
+
+describe("createOutputHub with Ableton Link", () => {
+  const LOCKED = { type: "tempo", locked: true, bpm: 124, anchor: 1000 } as const;
+
+  test("tells controllers whether Link is there, on hello and on every change", () => {
+    const { link } = fakeLink();
+    const hub = createOutputHub({ link });
+    const controller = join(hub, "c1", "controller");
+    expect(controller.at(-1)).toEqual({ type: "link", available: true, enabled: false, peers: 0 });
+
+    hub.message("c1", { type: "link", enabled: true });
+    hub.linkStatus();
+    expect(controller.at(-1)).toEqual({ type: "link", available: true, enabled: true, peers: 2 });
+    // Outputs don't hear about Link itself
+    const output = join(hub, "o1", "output");
+    hub.linkStatus();
+    expect(output.filter((m) => m.type === "link")).toHaveLength(0);
+  });
+
+  test("starts Link from the controllers' tempo, and only for controllers", () => {
+    const { link, calls } = fakeLink();
+    const hub = createOutputHub({ link });
+    join(hub, "c1", "controller");
+    join(hub, "o1", "output");
+    hub.message("c1", LOCKED);
+    expect(hub.message("o1", { type: "link", enabled: true })).toBe(false);
+    expect(hub.message("c1", { type: "link", enabled: true })).toBe(true);
+    expect(calls).toEqual([["setEnabled", true, { locked: true, bpm: 124, anchor: 1000 }]]);
+  });
+
+  test("answers a controller that asks for Link where there is none", () => {
+    const { link, calls } = fakeLink(false);
+    const hub = createOutputHub({ link });
+    const controller = join(hub, "c1", "controller");
+    controller.length = 0;
+    hub.message("c1", { type: "link", enabled: true });
+    expect(calls).toEqual([]);
+    expect(controller).toEqual([{ type: "link", available: false, enabled: false, peers: 0 }]);
+  });
+
+  test("sends Link's tempo to every client and replays it to late ones", () => {
+    const { link } = fakeLink();
+    const hub = createOutputHub({ link });
+    const controller = join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    hub.message("c1", { type: "link", enabled: true });
+    hub.linkTempo({ bpm: 132.9999468, anchor: 2000.5 });
+    const fromLink = {
+      type: "tempo",
+      locked: true,
+      bpm: 132.9999468,
+      anchor: 2000.5,
+      source: "link",
+    } as const;
+    expect(output.at(-1)).toEqual(fromLink);
+    expect(controller.at(-1)).toEqual(fromLink);
+    expect(join(hub, "o2", "output")).toEqual([fromLink]);
+    expect(join(hub, "c2", "controller").at(-1)).toEqual(fromLink);
+  });
+
+  test("sends a locked tempo to Link, and Link's answer to everyone", () => {
+    const { link, calls } = fakeLink();
+    const hub = createOutputHub({ link });
+    const controller = join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    hub.message("c1", { type: "link", enabled: true });
+    calls.length = 0;
+
+    hub.message("c1", LOCKED);
+    expect(calls).toEqual([["commit", { locked: true, bpm: 124, anchor: 1000 }]]);
+    const answer = { type: "tempo", locked: true, bpm: 124, anchor: 5000, source: "link" };
+    expect(output.at(-1)).toEqual(answer);
+    expect(controller.at(-1)).toEqual(answer);
+  });
+
+  test("lets Link's tempo win over the one a controller sends as it connects", () => {
+    const { link, calls, setTempo } = fakeLink();
+    const hub = createOutputHub({ link });
+    join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    hub.message("c1", { type: "link", enabled: true });
+    setTempo({ bpm: 90, anchor: 7 });
+    hub.linkTempo({ bpm: 90, anchor: 7 });
+    calls.length = 0;
+    const before = output.length;
+
+    expect(hub.message("c1", { ...LOCKED, initial: true })).toBe(true);
+    expect(calls).toEqual([]);
+    expect(output.length).toBe(before);
+    expect(hub.getLastTempo()?.bpm).toBe(90);
+  });
+
+  test("turns Link off when a controller releases the tempo", () => {
+    const { link, calls } = fakeLink();
+    const hub = createOutputHub({ link });
+    join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    hub.message("c1", { type: "link", enabled: true });
+    calls.length = 0;
+
+    const released = { ...LOCKED, locked: false };
+    hub.message("c1", released);
+    expect(calls).toEqual([["setEnabled", false, null]]);
+    expect(output.at(-1)).toEqual(released);
+  });
+
+  test("passes the tempo straight on while Link is off", () => {
+    const { link, calls } = fakeLink();
+    const hub = createOutputHub({ link });
+    join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    hub.message("c1", { ...LOCKED, initial: true });
+    expect(calls).toEqual([]);
+    expect(output.at(-1)).toEqual(LOCKED);
   });
 });
