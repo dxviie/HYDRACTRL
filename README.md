@@ -112,6 +112,14 @@ This creates:
 - `hydractrl.XXX` - The standalone executable. XXX depends on the OS you're building on, e.g. will produce an exe file on Windows.
 - `hydractrl-public/` - Directory containing web assets (the website's landing page and its media are left out)
 
+Ableton Link isn't included out of the box: the executable, like `bun dev`,
+has no LINK button unless it finds Link's library. To add it, run
+`bun run build:link` (needs git, CMake and a C++ compiler) and copy the
+library from `native/link/out` next to the executable
+(`libabl_link.dylib` on macOS, `abl_link.dll` on Windows, `libabl_link.so`
+on Linux). The desktop app ships with it. See
+[native/link/README.md](./native/link/README.md).
+
 ### Local File Support
 
 In the desktop app you drop images and videos on the editor instead, as
