@@ -8,6 +8,18 @@ version and the desktop app share one version number; see
 
 ## [Unreleased]
 
+### Added
+
+- **BPM widget with tap tempo**: the metronome button in the SYSTEM panel's
+  title bar shows a small BPM widget. Tap the beat on its TAP pad, or press
+  Alt/⌥+T anywhere, and hydra's `bpm` follows: arrays such as
+  `[1, 2, 3].fast(2)` step on the beat you tapped, on every output too (the
+  desktop app's Syphon/Spout output, `/output` pages, the breakout window).
+  One tap on its own puts beat 1 there; −1/+1, ½× and 2× adjust the tempo
+  without losing the beat. While LOCK is on the tempo wins over a sketch's
+  own `bpm = …`; switch it off to hand `bpm` back to your sketches. The
+  tempo and whether the widget shows are remembered.
+
 ## [1.3.0] - 2026-12-03
 
 An output window for projectors and second screens, built-in hydra docs with

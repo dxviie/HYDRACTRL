@@ -7,7 +7,8 @@
  * has for the outputs: its settings (`overlay:changed`), the editor as you
  * type (`overlay:editor`), the scenes and slots (`overlay:slots`) and the
  * flash of a run (`overlay:flash`). The audio input chosen for a.fft goes
- * out too (`audio:input`), so the outputs listen to the same one. Render
+ * out too (`audio:input`), so the outputs listen to the same one, and the
+ * BPM widget's tempo (`tempo:changed`), so they play on the same beat. Render
  * heads load `/output` and
  * mirror whatever is played here: the companion output app (Syphon/Spout/NDI),
  * an OBS browser source, a TouchDesigner Web Render TOP, another browser...
@@ -65,6 +66,8 @@ export function createOutputSyncPlugin(options = {}) {
       let slots = null;
       // undefined where the page has no say in the audio input
       let audioInput = ctx.audioInputs?.getChoice?.();
+      // null until the BPM widget says
+      let tempo = null;
       let pollMs = STATE_POLL_MS;
       let disposed = false;
 
@@ -120,6 +123,12 @@ export function createOutputSyncPlugin(options = {}) {
         });
       }
 
+      function pushTempo() {
+        if (!socket || !tempo) return false;
+        const { locked, bpm, anchor } = tempo;
+        return socket.send({ type: "tempo", locked, bpm, anchor });
+      }
+
       function handleMessage(message) {
         if (message.type === "outputs") {
           const count = Number(message.count) || 0;
@@ -169,6 +178,12 @@ export function createOutputSyncPlugin(options = {}) {
         pushAudioInput();
       });
 
+      const offTempo = ctx.events.on("tempo:changed", (next) => {
+        if (!next || typeof next.bpm !== "number") return;
+        tempo = next;
+        pushTempo();
+      });
+
       function schedulePoll() {
         if (pollTimer !== null) clearInterval(pollTimer);
         pollTimer = setInterval(() => pushState(false), pollMs);
@@ -191,6 +206,7 @@ export function createOutputSyncPlugin(options = {}) {
             pushEditor();
             pushSlots();
             pushAudioInput();
+            pushTempo();
           },
           onMessage: handleMessage,
           onClose: () => {
@@ -223,6 +239,7 @@ export function createOutputSyncPlugin(options = {}) {
           offSlots();
           offFlash();
           offAudioInput();
+          offTempo();
           offMirror();
           if (pollTimer !== null) clearInterval(pollTimer);
           pollTimer = null;

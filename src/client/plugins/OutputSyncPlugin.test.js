@@ -217,6 +217,27 @@ describe("createOutputSyncPlugin", () => {
     expect(fake.sent.some((message) => message.type === "audio")).toBe(false);
   });
 
+  test("sends the tempo on connect and whenever it changes", async () => {
+    const fake = createFakeSocket();
+    const { ctx } = createCtx();
+    plugin = createOutputSyncPlugin({
+      url: "ws://test/ws/output",
+      detect: async () => true,
+      socketFactory: fake.factory,
+    }).setup(ctx);
+    // The BPM widget says before the socket is there
+    ctx.events.emit("tempo:changed", { locked: true, bpm: 128, anchor: 5000 });
+    await flush();
+
+    fake.open();
+    expect(fake.sent).toContainEqual({ type: "tempo", locked: true, bpm: 128, anchor: 5000 });
+
+    ctx.events.emit("tempo:changed", { locked: false, bpm: 128, anchor: 5000, extra: 1 });
+    expect(fake.sent.at(-1)).toEqual({ type: "tempo", locked: false, bpm: 128, anchor: 5000 });
+    ctx.events.emit("tempo:changed", null);
+    expect(fake.sent.at(-1).locked).toBe(false);
+  });
+
   test("sends the code overlay's settings on connect and whenever they change", async () => {
     const fake = createFakeSocket();
     const { ctx } = createCtx();

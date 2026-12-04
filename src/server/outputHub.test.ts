@@ -5,6 +5,7 @@ import {
   MAX_PENDING_RUNS,
   MAX_RUN_ID_LENGTH,
   MAX_SKETCH_LENGTH,
+  MAX_TEMPO_BPM,
   NO_OUTPUT_MESSAGE,
   type OutgoingMessage,
   createOutputHub,
@@ -150,6 +151,18 @@ describe("parseIncomingMessage", () => {
     expect(parseIncomingMessage({ type: "audio", label: long })).toBe(null);
   });
 
+  test("parses the tempo", () => {
+    const tempo = { type: "tempo", locked: true, bpm: 128.5, anchor: 1_700_000_000_000.25 };
+    expect(parseIncomingMessage({ ...tempo, extra: true })).toEqual(tempo);
+    expect(parseIncomingMessage({ ...tempo, locked: false })).toEqual({ ...tempo, locked: false });
+    expect(parseIncomingMessage({ ...tempo, locked: "yes" })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, bpm: 0 })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, bpm: MAX_TEMPO_BPM + 1 })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, bpm: "120" })).toBe(null);
+    expect(parseIncomingMessage({ ...tempo, anchor: Number.NaN })).toBe(null);
+    expect(parseIncomingMessage({ type: "tempo", locked: true, bpm: 120 })).toBe(null);
+  });
+
   test("parses what the code overlay shows of the editor", () => {
     expect(
       parseIncomingMessage({
@@ -258,6 +271,23 @@ describe("createOutputHub", () => {
     hub.message("c1", standard);
     expect(join(hub, "o-late", "output")).toEqual([standard]);
     expect(hub.getLastAudio()).toEqual(standard);
+  });
+
+  test("fans the tempo out to outputs and replays the latest to a late one", () => {
+    const hub = createOutputHub();
+    join(hub, "c1", "controller");
+    const output = join(hub, "o1", "output");
+    const locked = { type: "tempo", locked: true, bpm: 124, anchor: 1000 } as const;
+
+    expect(hub.message("c1", locked)).toBe(true);
+    expect(output.at(-1)).toEqual(locked);
+    expect(hub.message("o1", locked)).toBe(false);
+
+    // Released: a late output hears that, so it doesn't lock to the old tempo
+    const released = { ...locked, locked: false };
+    hub.message("c1", released);
+    expect(join(hub, "o-late", "output")).toEqual([released]);
+    expect(hub.getLastTempo()).toEqual(released);
   });
 
   test("fans the editor, the slots and the flash out, and replays all but the flash", () => {

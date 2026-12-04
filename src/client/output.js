@@ -3,7 +3,8 @@
  *
  * Runs one full-window hydra instance and mirrors whatever the HYDRACTRL UI
  * plays, received over the server's output socket: the sketch on every run,
- * the XY-pad values, the audio input chosen for a.fft, and the code overlay,
+ * the XY-pad values, the audio input chosen for a.fft, the BPM widget's
+ * tempo (hydra's `bpm`, locked to the beat), and the code overlay,
  * which draws the editor's code over the visuals as it is being typed, with
  * the scenes and slots, when the interface turns it on.
  * Meant to be captured by the companion output app (Syphon/Spout/NDI), an
@@ -30,6 +31,7 @@ import {
 import { buildOutputSocketUrl, detectOutputServer } from "./core/outputProtocol.js";
 import { createPrimaryRunner } from "./core/primaryRunner.js";
 import { executeSketch } from "./core/sketchRunner.js";
+import { lockHydraTempo, normalizeTempo } from "./core/tempo.js";
 import { readSketchFromHash } from "./plugins/UrlSharePlugin.js";
 
 // hydra-synth expects a Node-style global
@@ -107,6 +109,10 @@ async function init() {
     let hasRunSketch = false;
     const primary = new URLSearchParams(window.location.search).has("primary");
     const primaryRunner = primary ? createPrimaryRunner({ hydra }) : null;
+
+    // The interface's tempo: while locked, arrays play on its beat
+    let tempo = null;
+    lockHydraTempo(hydra, () => tempo);
 
     // Part of the page, so the frames the desktop app shares carry it
     const codeOverlay = createCodeOverlayView(document.getElementById("hydra-canvas"));
@@ -191,6 +197,8 @@ async function init() {
           codeOverlay.flash();
         } else if (message.type === "audio") {
           audioInputs.choose(message);
+        } else if (message.type === "tempo") {
+          tempo = normalizeTempo(message) ?? tempo;
         }
       },
       onClose: () => {
@@ -207,6 +215,7 @@ async function init() {
       lastSketch: () => primaryRunner?.getLastGood() ?? null,
       codeOverlay: () => ({ ...overlaySettings, shown: codeOverlay.isShown() }),
       audioInput: () => audioInputs.getState(),
+      tempo: () => (tempo ? { ...tempo, bpmNow: hydra.synth.bpm } : null),
     };
 
     if (await detectOutputServer()) {

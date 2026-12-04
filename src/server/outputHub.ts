@@ -6,7 +6,8 @@
  * The hub is transport-agnostic. The server registers each socket with a send
  * function; the hub owns the roles, validates messages, and remembers the last
  * sketch and XY-pad state so an output that connects late is brought up to
- * date immediately (the code overlay's settings and the audio input too).
+ * date immediately (the code overlay's settings, the audio input and the
+ * tempo too).
  * Apart from calling the registered send functions it has no side effects,
  * so it is unit tested without a network.
  *
@@ -20,6 +21,7 @@
  *   controller -> hub { type: "slots", scene, slot, scenes, slots } fan-out to outputs
  *   controller -> hub { type: "flash" }                       fan-out to outputs
  *   controller -> hub { type: "audio", deviceId, label }      fan-out to outputs
+ *   controller -> hub { type: "tempo", locked, bpm, anchor }  fan-out to outputs
  *   controller -> hub { type: "run", id, setup, main }       to primary outputs only
  *   output -> hub   { type: "result", id, success, message? } to the controller that asked
  *   output -> hub   { type: "error", message }               fan-out to controllers
@@ -123,6 +125,18 @@ export interface AudioMessage {
   label: string;
 }
 
+/**
+ * The tempo of the BPM widget (see src/client/core/tempo.js): while `locked`,
+ * every hydra instance plays its arrays on the beat of `bpm`, with beat 1 at
+ * `anchor`, in milliseconds since the epoch on the computer's own clock.
+ */
+export interface TempoMessage {
+  type: "tempo";
+  locked: boolean;
+  bpm: number;
+  anchor: number;
+}
+
 export interface ErrorMessage {
   type: "error";
   message: string;
@@ -137,6 +151,7 @@ export type IncomingMessage =
   | SlotsMessage
   | FlashMessage
   | AudioMessage
+  | TempoMessage
   | RunMessage
   | ResultMessage
   | ErrorMessage;
@@ -167,6 +182,7 @@ export type OutgoingMessage =
   | SlotsMessage
   | FlashMessage
   | AudioMessage
+  | TempoMessage
   | RunMessage
   | ResultMessage
   | NoOutputResultMessage
@@ -204,6 +220,8 @@ const MAX_SLOTS = 64;
 
 /** Upper bound for an audio input's id and for its label. */
 export const MAX_AUDIO_INPUT_LENGTH = 512;
+/** Beyond any tempo the interface sends; it keeps its own, narrower range. */
+export const MAX_TEMPO_BPM = 1000;
 
 /** A CSS blend mode's shape; the output page only applies the ones it knows. */
 const BLEND_MODE_PATTERN = /^[a-z-]{1,32}$/;
@@ -340,6 +358,13 @@ export function parseIncomingMessage(raw: unknown): IncomingMessage | null {
       }
       return { type: "audio", deviceId, label };
     }
+    case "tempo":
+      if (typeof message.locked !== "boolean") return null;
+      if (!isFiniteNumber(message.bpm) || message.bpm <= 0 || message.bpm > MAX_TEMPO_BPM) {
+        return null;
+      }
+      if (!isFiniteNumber(message.anchor)) return null;
+      return { type: "tempo", locked: message.locked, bpm: message.bpm, anchor: message.anchor };
     case "error":
       if (typeof message.message !== "string") return null;
       return { type: "error", message: message.message.slice(0, MAX_ERROR_LENGTH) };
@@ -361,6 +386,7 @@ export function createOutputHub({ log = () => {} }: OutputHubOptions = {}) {
   let lastEditor: EditorMessage | null = null;
   let lastSlots: SlotsMessage | null = null;
   let lastAudio: AudioMessage | null = null;
+  let lastTempo: TempoMessage | null = null;
   /** Runs sent to the primary outputs: run id -> id of the controller that asked. */
   const pendingRuns = new Map<string, string>();
 
@@ -474,6 +500,7 @@ export function createOutputHub({ log = () => {} }: OutputHubOptions = {}) {
           if (lastEditor) deliver(client, lastEditor);
           if (lastSlots) deliver(client, lastSlots);
           if (lastAudio) deliver(client, lastAudio);
+          if (lastTempo) deliver(client, lastTempo);
           announceOutputs();
         } else {
           deliver(client, outputsStatus());
@@ -522,11 +549,13 @@ export function createOutputHub({ log = () => {} }: OutputHubOptions = {}) {
       case "slots":
       case "flash":
       case "audio":
+      case "tempo":
         if (client.role !== "controller") return false;
         if (parsed.type === "overlay") lastOverlay = parsed;
         else if (parsed.type === "editor") lastEditor = parsed;
         else if (parsed.type === "slots") lastSlots = parsed;
         else if (parsed.type === "audio") lastAudio = parsed;
+        else if (parsed.type === "tempo") lastTempo = parsed;
         broadcast("output", parsed);
         return true;
       case "error":
@@ -551,6 +580,7 @@ export function createOutputHub({ log = () => {} }: OutputHubOptions = {}) {
     getLastOverlay: () => lastOverlay,
     getLastEditor: () => lastEditor,
     getLastAudio: () => lastAudio,
+    getLastTempo: () => lastTempo,
   };
 }
 
