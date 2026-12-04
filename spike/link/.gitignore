@@ -1,0 +1,8 @@
+vendor/
+out/
+logs/
+build/
+build-c/
+bin/
+node_modules/
+lib-path.js

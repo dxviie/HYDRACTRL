@@ -1,0 +1,54 @@
+# Throwaway: can the Bun server join an Ableton Link session on each platform?
+# See spike/link/README.md. Runs only on the spike branch.
+name: Link spike
+
+on:
+  push:
+    branches: [claude/link-spike]
+    paths:
+      - ".github/workflows/link-spike.yml"
+      - "spike/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            os: macos-15
+          - name: macOS (Intel)
+            os: macos-15-intel
+          - name: Windows (x64)
+            os: windows-latest
+          - name: Linux (x64)
+            os: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Build and run two Link peers
+        run: spike/link/run.sh
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: link-spike-${{ runner.os }}-${{ runner.arch }}
+          path: spike/link/logs
