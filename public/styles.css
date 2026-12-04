@@ -1639,6 +1639,9 @@ html {
   /* With the other panels, over the editor */
   z-index: 100;
   width: 176px;
+  /* Once dragged it has a top as well as the bottom above: a height keeps it
+     from stretching between the two */
+  height: max-content;
   background-color: rgba(var(--color-bg-secondary-rgb), var(--panel-opacity));
   border-radius: var(--panel-radius);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
@@ -1646,8 +1649,14 @@ html {
   color: var(--color-text-primary);
 }
 
+/* All of it fades together, like the other panels */
+.tempo-panel {
+  transition: visibility 0.2s ease, opacity 0.2s ease;
+}
+
 .tempo-panel.is-hidden {
   visibility: hidden;
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -1670,6 +1679,7 @@ html {
 }
 
 .tempo-close {
+  transition: color 0.15s ease;
   background: none;
   border: none;
   padding: 0 5px;
@@ -1743,6 +1753,10 @@ html {
   color: var(--color-text-primary);
   background-color: var(--color-bg-tertiary);
   cursor: pointer;
+  /* Not the global "all", which would fade each button out on its own when
+     the panel hides, and blur the tap flash */
+  transition: background-color 0.08s ease;
+  transform: none;
 }
 
 .tempo-panel button:not(.tempo-close):hover {
