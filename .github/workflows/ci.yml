@@ -22,6 +22,10 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      # Ableton Link's C API, so the tests load it through bun:ffi too
+      - name: Build Ableton Link
+        run: bun run build:link
+
       - name: Test
         run: bun test
 

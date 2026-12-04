@@ -54,11 +54,18 @@ describe("buildServer", () => {
       arch: "x64",
       out: "/stage",
       exec: (file, args) => calls.push(["exec", file, ...args]),
+      buildLink: (options) => {
+        calls.push(["link", options]);
+        return join(options.out, "abl_link.dll");
+      },
       fs,
       log: () => {},
     });
     // Paths go through path.join, so expect native separators (Windows CI too)
     expect(result.binaryPath).toBe(join("/stage", "hydractrl.exe"));
+    // Ableton Link next to the binary, for the same target
+    expect(calls).toContainEqual(["link", { platform: "win32", arch: "x64", out: "/stage" }]);
+    expect(result.linkLibrary).toBe(join("/stage", "abl_link.dll"));
     expect(calls[0]).toEqual(["exec", "bun", "run", "build:client"]);
     expect(calls).toContainEqual(["rm", "/stage"]);
     const compile = calls.find((c) => c[0] === "exec" && c[2] === "build");
@@ -84,6 +91,7 @@ describe("buildServer", () => {
       out: "/stage",
       skipClient: true,
       exec: () => {},
+      buildLink: () => null,
       fs: {
         cpSync: (from, to, options) => copies.push({ from, options }),
         existsSync: () => false,
@@ -113,6 +121,7 @@ describe("buildServer", () => {
       out: "/stage",
       skipClient: true,
       exec: (file, args) => calls.push([file, ...args]),
+      buildLink: () => null,
       fs: {
         cpSync() {},
         existsSync: () => false,

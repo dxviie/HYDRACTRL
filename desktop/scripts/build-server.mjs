@@ -4,17 +4,22 @@
  * stage it with the web assets, in the layout the binary expects at runtime:
  *
  *   <out>/hydractrl[.exe]
+ *   <out>/libabl_link.dylib     Ableton Link's C API (abl_link.dll on Windows,
+ *                               libabl_link.so on Linux), which the server
+ *                               loads from its own folder
  *   <out>/hydractrl-public/     public/ plus local-assets/, without the
  *                               hosted website's landing page and media
  *   <out>/manifest.json
  *
  * Usage: bun scripts/build-server.mjs --platform darwin --arch arm64 --out .server-staging/current
- * Defaults to the current platform and architecture. Needs Bun on the PATH.
+ * Defaults to the current platform and architecture. Needs Bun on the PATH,
+ * and git, CMake and a C++ compiler for Link (scripts/build-link.js).
  */
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildLink as buildLinkLibrary } from "../../scripts/build-link.js";
 import { copyPublic } from "../../scripts/copy-public.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,6 +68,7 @@ export function buildServer({
   out,
   skipClient = false,
   exec = execFileSync,
+  buildLink = buildLinkLibrary,
   fs = { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync },
   log = (message) => console.log(`[build-server] ${message}`),
 }) {
@@ -86,6 +92,9 @@ export function buildServer({
     { cwd: REPO_ROOT, stdio: "inherit", shell },
   );
 
+  // Ableton Link, next to the binary (src/server/link/library.ts)
+  const linkLibrary = buildLink({ platform, arch, out });
+
   const publicDir = join(out, "hydractrl-public");
   copyPublic({ root: REPO_ROOT, target: publicDir, fs });
 
@@ -95,7 +104,7 @@ export function buildServer({
     `${JSON.stringify({ name: "hydractrl-server", version: rootPackage.version, target, builtAt: new Date().toISOString() }, null, 2)}\n`,
   );
   log(`staged ${binaryName} and hydractrl-public in ${out}`);
-  return { binaryPath, publicDir, target };
+  return { binaryPath, publicDir, linkLibrary, target };
 }
 
 const invokedDirectly =

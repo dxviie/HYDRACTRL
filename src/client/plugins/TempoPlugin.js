@@ -9,8 +9,16 @@
  * output sync plugin, which sends each change (`tempo:changed`) on. That
  * includes the desktop app's own output, where its sketches run.
  *
- * The tempo (its bpm, and whether it is locked) and whether the widget shows
- * are kept in this browser. Phones, which only play scenes, don't get it.
+ * Where the server can join an Ableton Link session (the desktop app, and
+ * `bun dev` after `bun run build:link`), the widget has a LINK button: on,
+ * the tempo and the bar are the session's, and the widget's changes go to
+ * Link (see src/server/link/linkSession.ts). The output sync plugin carries
+ * the wish to the server (`tempo:link`) and its answers back (`link:status`,
+ * `link:tempo`). Releasing the lock leaves the session.
+ *
+ * The tempo (its bpm, and whether it is locked), whether Link is wanted and
+ * whether the widget shows are kept in this browser. Phones, which only play
+ * scenes, don't get it.
  */
 import {
   clock,
@@ -23,6 +31,7 @@ import { createTempoToggle, createTempoWidget } from "../core/tempoWidget.js";
 
 export const TEMPO_KEY = "hydractrl-tempo";
 export const VISIBLE_KEY = "hydractrl-tempo-visible";
+export const LINK_KEY = "hydractrl-tempo-link";
 
 /** Alt/⌥+T, by the physical key: Option+T types "†" on a Mac. */
 export function isTapShortcut(event) {
@@ -60,12 +69,29 @@ export function createTempoPlugin(options = {}) {
       const controller = createTempoController({
         initial: readStoredTempo(ctx.storage),
         now,
-        onChange: (tempo) => {
+        onChange: (tempo, source) => {
           const { locked, bpm } = tempo;
           ctx.storage.set(TEMPO_KEY, JSON.stringify({ locked, bpm }));
-          ctx.events.emit("tempo:changed", { ...tempo });
+          ctx.events.emit("tempo:changed", { ...tempo, source });
           widget.render(tempo, now());
         },
+      });
+
+      // Ableton Link, as the server has it; unavailable until it says
+      let link = { available: false, enabled: false, peers: 0 };
+      let linkWanted = ctx.storage.get(LINK_KEY) === "true";
+      function setLinkWanted(enabled) {
+        linkWanted = enabled;
+        ctx.storage.set(LINK_KEY, enabled);
+        ctx.events.emit("tempo:link", { enabled });
+      }
+      const offLinkStatus = ctx.events.on("link:status", (status) => {
+        if (!status) return;
+        link = { ...status };
+        widget.renderLink(link);
+      });
+      const offLinkTempo = ctx.events.on("link:tempo", (tempo) => {
+        controller.apply({ ...tempo, locked: true });
       });
       const getTempo = () => controller.get();
 
@@ -84,6 +110,13 @@ export function createTempoPlugin(options = {}) {
         unlockBreakout = null;
       });
 
+      /** Released, the tempo leaves the Link session too. */
+      function toggleLock() {
+        const locked = !controller.get().locked;
+        if (!locked && link.enabled) setLinkWanted(false);
+        controller.setLocked(locked);
+      }
+
       function tap(event) {
         controller.tap(eventTime(event, now));
         widget.flashTap();
@@ -94,7 +127,8 @@ export function createTempoPlugin(options = {}) {
         tap,
         nudge: (direction) => controller.nudge(direction),
         scale: (factor) => controller.scale(factor),
-        toggleLock: () => controller.setLocked(!controller.get().locked),
+        toggleLock,
+        toggleLink: () => setLinkWanted(!link.enabled),
         close: () => setShown(false),
       });
 
@@ -144,8 +178,10 @@ export function createTempoPlugin(options = {}) {
       document.addEventListener("keydown", onKeyDown);
 
       setShown(ctx.storage.get(VISIBLE_KEY) === "true");
-      // The outputs hear the tempo from the start (output sync sends it once connected)
-      ctx.events.emit("tempo:changed", { ...controller.get() });
+      // The outputs hear the tempo from the start (output sync sends it once
+      // connected), and the server whether Link is wanted
+      ctx.events.emit("tempo:changed", { ...controller.get(), source: "local" });
+      ctx.events.emit("tempo:link", { enabled: linkWanted });
 
       return {
         api: {
@@ -155,7 +191,13 @@ export function createTempoPlugin(options = {}) {
           nudge: (direction) => controller.nudge(direction),
           scale: (factor) => controller.scale(factor),
           setBpm: (bpm) => controller.setBpm(bpm),
-          setLocked: (locked) => controller.setLocked(locked === true),
+          setLocked: (locked) => {
+            if (locked !== controller.get().locked) toggleLock();
+          },
+          /** Ableton Link as the server has it: `{ available, enabled, peers }`. */
+          getLink: () => ({ ...link }),
+          /** Join or leave the Link session (where the server has Link). */
+          setLink: (enabled) => setLinkWanted(enabled === true),
           show: () => setShown(true),
           hide: () => setShown(false),
           toggle: () => setShown(!widget.isShown()),
@@ -164,6 +206,8 @@ export function createTempoPlugin(options = {}) {
         dispose() {
           document.removeEventListener("keydown", onKeyDown);
           offUi();
+          offLinkStatus();
+          offLinkTempo();
           offBreakoutOpened();
           offBreakoutClosed();
           for (const unlock of unlocks) unlock();

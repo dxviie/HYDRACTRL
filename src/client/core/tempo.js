@@ -20,6 +20,8 @@
 
 export const MIN_BPM = 20;
 export const MAX_BPM = 300;
+/** The fastest tempo the widget follows from elsewhere: Ableton Link's limit. */
+export const MAX_SYNC_BPM = 999;
 export const DEFAULT_BPM = 120;
 /** A pause longer than this starts a new run of taps (ms). */
 export const TAP_TIMEOUT_MS = 2000;
@@ -60,11 +62,14 @@ export function clampBpm(value) {
   return Math.round(Math.min(MAX_BPM, Math.max(MIN_BPM, value)) * 100) / 100;
 }
 
-/** A valid tempo from a stored value or a message, or null. */
+/**
+ * A valid tempo from a stored value or a message, or null. The bpm stays as
+ * it came, not rounded: Ableton Link's 132.99995 has to stay on Link's beat.
+ */
 export function normalizeTempo(value) {
   if (!value || typeof value !== "object") return null;
-  const bpm = clampBpm(value.bpm);
-  if (bpm === null) return null;
+  if (typeof value.bpm !== "number" || !Number.isFinite(value.bpm)) return null;
+  const bpm = Math.min(MAX_SYNC_BPM, Math.max(MIN_BPM, value.bpm));
   const anchor = Number.isFinite(value.anchor) ? value.anchor : 0;
   return { locked: value.locked === true, bpm, anchor };
 }
@@ -93,9 +98,15 @@ export function resync(tempo, now) {
   return { ...tempo, anchor: now };
 }
 
+/** How close to a whole bpm counts as one: Link's 132.99995 is 133. */
+const WHOLE_BPM_TOLERANCE = 0.001;
+
 /** One bpm up or down, landing on whole numbers: 121.4 goes to 122 or 121. */
 export function nudgeBpm(bpm, direction) {
-  const next = direction > 0 ? Math.floor(bpm) + 1 : Math.ceil(bpm) - 1;
+  const next =
+    direction > 0
+      ? Math.floor(bpm + WHOLE_BPM_TOLERANCE) + 1
+      : Math.ceil(bpm - WHOLE_BPM_TOLERANCE) - 1;
   return clampBpm(next) ?? bpm;
 }
 
@@ -224,7 +235,9 @@ export function lockHydraTempo(hydra, getTempo, { now = clock } = {}) {
  * What the BPM widget does to the tempo. Taps set the bpm from the second tap
  * of a run on and lock it; the first tap of a run puts beat 1 there while
  * locked. Nudges, halving and doubling keep the beat going and lock too; a
- * tempo locked again starts on beat 1. `onChange(tempo)` hears each change.
+ * tempo locked again starts on beat 1. `apply` takes a tempo from elsewhere
+ * (Ableton Link) as it is. `onChange(tempo, source)` hears each change, with
+ * `source` "local" for the widget's own and "link" for one from `apply`.
  */
 export function createTempoController({ initial = null, now = clock, onChange = () => {} } = {}) {
   const stored = normalizeTempo(initial);
@@ -233,10 +246,10 @@ export function createTempoController({ initial = null, now = clock, onChange = 
     : { locked: false, bpm: DEFAULT_BPM, anchor: now() };
   const tapper = createTapTempo();
 
-  function update(next) {
+  function update(next, source = "local") {
     if (sameTempo(next, tempo)) return tempo;
     tempo = next;
-    onChange(tempo);
+    onChange(tempo, source);
     return tempo;
   }
 
@@ -270,6 +283,11 @@ export function createTempoController({ initial = null, now = clock, onChange = 
     setLocked(locked) {
       if (locked === tempo.locked) return tempo;
       return locked ? lockAt(tempo.bpm) : update({ ...tempo, locked: false });
+    },
+    /** A tempo from elsewhere (Ableton Link), taken as it is. */
+    apply(next) {
+      const value = normalizeTempo(next);
+      return value ? update(value, "link") : tempo;
     },
     /** Taps in the current run. */
     tapCount: () => tapper.count(),

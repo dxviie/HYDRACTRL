@@ -1678,6 +1678,15 @@ html {
   color: var(--color-text-secondary);
 }
 
+.tempo-link-state {
+  margin-left: auto;
+  padding-right: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-accent, #9000ff);
+}
+
 .tempo-close {
   transition: color 0.15s ease;
   background: none;
@@ -1779,7 +1788,8 @@ html {
   color: var(--color-on-accent, #fff);
 }
 
-.tempo-panel .tempo-lock[aria-pressed="true"] {
+.tempo-panel .tempo-lock[aria-pressed="true"],
+.tempo-panel .tempo-link[aria-pressed="true"] {
   background-color: var(--color-accent, #9000ff);
   color: var(--color-on-accent, #fff);
 }

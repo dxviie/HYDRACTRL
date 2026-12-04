@@ -230,12 +230,65 @@ describe("createOutputSyncPlugin", () => {
     await flush();
 
     fake.open();
-    expect(fake.sent).toContainEqual({ type: "tempo", locked: true, bpm: 128, anchor: 5000 });
+    // As it connects, the server's Link tempo (if it has one) wins
+    expect(fake.sent).toContainEqual({
+      type: "tempo",
+      locked: true,
+      bpm: 128,
+      anchor: 5000,
+      initial: true,
+    });
 
     ctx.events.emit("tempo:changed", { locked: false, bpm: 128, anchor: 5000, extra: 1 });
     expect(fake.sent.at(-1)).toEqual({ type: "tempo", locked: false, bpm: 128, anchor: 5000 });
     ctx.events.emit("tempo:changed", null);
     expect(fake.sent.at(-1).locked).toBe(false);
+
+    // Link's own tempo came from the server: it doesn't go back
+    const count = fake.sent.length;
+    ctx.events.emit("tempo:changed", { locked: true, bpm: 133, anchor: 1, source: "link" });
+    expect(fake.sent).toHaveLength(count);
+  });
+
+  test("carries Ableton Link to the server and back", async () => {
+    const fake = createFakeSocket();
+    const { ctx } = createCtx();
+    const statuses = [];
+    const tempos = [];
+    ctx.events.on("link:status", (status) => statuses.push(status));
+    ctx.events.on("link:tempo", (tempo) => tempos.push(tempo));
+    plugin = createOutputSyncPlugin({
+      url: "ws://test/ws/output",
+      detect: async () => true,
+      socketFactory: fake.factory,
+    }).setup(ctx);
+    // Wanted before the socket is there: asked for as it connects
+    ctx.events.emit("tempo:link", { enabled: true });
+    await flush();
+    fake.open();
+    expect(fake.sent.at(-1)).toEqual({ type: "link", enabled: true });
+
+    fake.receive({ type: "link", available: true, enabled: true, peers: 2 });
+    expect(statuses).toEqual([{ available: true, enabled: true, peers: 2 }]);
+    fake.receive({ type: "tempo", locked: true, bpm: 132.9999468, anchor: 9, source: "link" });
+    expect(tempos).toEqual([{ locked: true, bpm: 132.9999468, anchor: 9 }]);
+
+    ctx.events.emit("tempo:link", { enabled: false });
+    expect(fake.sent.at(-1)).toEqual({ type: "link", enabled: false });
+  });
+
+  test("never turns Link off just by connecting", async () => {
+    const fake = createFakeSocket();
+    const { ctx } = createCtx();
+    plugin = createOutputSyncPlugin({
+      url: "ws://test/ws/output",
+      detect: async () => true,
+      socketFactory: fake.factory,
+    }).setup(ctx);
+    ctx.events.emit("tempo:link", { enabled: false });
+    await flush();
+    fake.open();
+    expect(fake.sent.some((message) => message.type === "link")).toBe(false);
   });
 
   test("sends the code overlay's settings on connect and whenever they change", async () => {

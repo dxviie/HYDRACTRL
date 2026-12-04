@@ -37,6 +37,11 @@ describe("clampBpm and normalizeTempo", () => {
     expect(normalizeTempo({ locked: "yes", bpm: DEFAULT_BPM }).locked).toBe(false);
     expect(normalizeTempo({ locked: true })).toBeNull();
     expect(normalizeTempo(null)).toBeNull();
+    // As it came, in range: Link's tempo isn't rounded
+    expect(normalizeTempo({ bpm: 132.9999468 }).bpm).toBe(132.9999468);
+    expect(normalizeTempo({ bpm: 600 }).bpm).toBe(600);
+    expect(normalizeTempo({ bpm: 5000 }).bpm).toBe(999);
+    expect(normalizeTempo({ bpm: 3 }).bpm).toBe(MIN_BPM);
   });
 
   test("compares tempos by value", () => {
@@ -84,6 +89,9 @@ describe("beats", () => {
     expect(nudgeBpm(121.4, -1)).toBe(121);
     expect(nudgeBpm(121, 1)).toBe(122);
     expect(nudgeBpm(121, -1)).toBe(120);
+    // Link's 133 arrives as 132.99995: still 133, so one up is 134
+    expect(nudgeBpm(132.9999468, 1)).toBe(134);
+    expect(nudgeBpm(133.0000532, -1)).toBe(132);
     expect(nudgeBpm(MAX_BPM, 1)).toBe(MAX_BPM);
     expect(nudgeBpm(MIN_BPM, -1)).toBe(MIN_BPM);
   });
@@ -307,16 +315,35 @@ describe("createTempoController", () => {
   function setup(initial = null) {
     let now = 10_000;
     const changes = [];
+    const sources = [];
     const controller = createTempoController({
       initial,
       now: () => now,
-      onChange: (tempo) => changes.push(tempo),
+      onChange: (tempo, source) => {
+        changes.push(tempo);
+        sources.push(source);
+      },
     });
     const at = (time) => {
       now = time;
     };
-    return { controller, changes, at };
+    return { controller, changes, sources, at };
   }
+
+  test("takes a tempo from Link as it is, and says where it came from", () => {
+    const { controller, changes, sources } = setup();
+    controller.nudge(1);
+    const fromLink = { locked: true, bpm: 132.9999468, anchor: 1234.5, source: "link" };
+    expect(controller.apply(fromLink)).toEqual({ locked: true, bpm: 132.9999468, anchor: 1234.5 });
+    expect(sources).toEqual(["local", "link"]);
+    // The same again isn't a change; garbage is ignored
+    controller.apply(fromLink);
+    controller.apply({ bpm: "fast" });
+    expect(changes).toHaveLength(2);
+    // Nudged from Link's 133, it goes to 134
+    controller.nudge(1);
+    expect(controller.get().bpm).toBe(134);
+  });
 
   test("starts released at the default bpm, or at the stored one", () => {
     expect(setup().controller.get()).toEqual({ locked: false, bpm: DEFAULT_BPM, anchor: 10_000 });

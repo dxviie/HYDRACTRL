@@ -47,9 +47,16 @@ function button(doc, className, text, title) {
   return element;
 }
 
+/** What the title bar says of Ableton Link: nothing while it's off. */
+export function linkLabel(link) {
+  if (!link?.enabled) return "";
+  if (!link.peers) return "LINK";
+  return `LINK · ${link.peers}`;
+}
+
 /**
  * @param {object} actions - `tap(event)`, `nudge(direction)`, `scale(factor)`,
- *   `toggleLock()`, `close()`.
+ *   `toggleLock()`, `toggleLink()`, `close()`.
  */
 export function createTempoWidget(actions, { doc = document, parent = doc.body } = {}) {
   const panel = doc.createElement("div");
@@ -61,8 +68,10 @@ export function createTempoWidget(actions, { doc = document, parent = doc.body }
   const title = doc.createElement("div");
   title.className = "tempo-title";
   title.textContent = "BPM";
+  const linkState = doc.createElement("span");
+  linkState.className = "tempo-link-state";
   const close = button(doc, "tempo-close", "×", "Hide the BPM widget");
-  handle.append(title, close);
+  handle.append(title, linkState, close);
 
   const readout = doc.createElement("div");
   readout.className = "tempo-readout";
@@ -96,7 +105,11 @@ export function createTempoWidget(actions, { doc = document, parent = doc.body }
     "Tap the beat (Alt/⌥+T). One tap on its own puts beat 1 there.",
   );
   const lock = button(doc, "tempo-lock", "LOCK", "");
-  play.append(tap, lock);
+  // Only where the server can join a Link session (the desktop app, `bun dev`)
+  const link = button(doc, "tempo-link", "LINK", "");
+  link.hidden = true;
+  link.setAttribute("aria-pressed", "false");
+  play.append(tap, lock, link);
 
   panel.append(handle, readout, adjust, play);
   parent.appendChild(panel);
@@ -120,6 +133,7 @@ export function createTempoWidget(actions, { doc = document, parent = doc.body }
   half.addEventListener("click", () => actions.scale(0.5));
   double.addEventListener("click", () => actions.scale(2));
   lock.addEventListener("click", () => actions.toggleLock());
+  link.addEventListener("click", () => actions.toggleLink?.());
   close.addEventListener("click", () => actions.close());
   close.addEventListener("pointerdown", (event) => event.stopPropagation());
 
@@ -141,6 +155,20 @@ export function createTempoWidget(actions, { doc = document, parent = doc.body }
     dots.forEach((dot, index) => dot.classList.toggle("is-on", index === beat));
   }
 
+  /** Show Ableton Link: whether the server has it, whether it's on, and its peers. */
+  function renderLink(status) {
+    const available = status?.available === true;
+    const enabled = available && status.enabled === true;
+    link.hidden = !available;
+    link.setAttribute("aria-pressed", String(enabled));
+    const peers = status?.peers || 0;
+    link.title = enabled
+      ? `In the network's Ableton Link session, with ${peers === 1 ? "1 other app" : `${peers} other apps`}: the tempo and the bar are the session's. Click to leave it.`
+      : "Join the network's Ableton Link session: the tempo and the bar follow every app in it.";
+    linkState.textContent = linkLabel({ enabled, peers });
+    panel.classList.toggle("is-linked", enabled);
+  }
+
   /** Light the pad for a moment: a tap was heard. */
   function flashTap() {
     tap.classList.add("is-hit");
@@ -151,6 +179,7 @@ export function createTempoWidget(actions, { doc = document, parent = doc.body }
   return {
     panel,
     render,
+    renderLink,
     flashTap,
     setShown(shown) {
       panel.classList.toggle("is-hidden", !shown);

@@ -67,6 +67,8 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: HYDRACTRL listens to the microphone for audio-reactive sketches (a.fft).
     NSCameraUsageDescription: HYDRACTRL uses the camera when a sketch calls s0.initCam().
+    # Ableton Link finds the other apps of a session on the local network
+    NSLocalNetworkUsageDescription: HYDRACTRL joins Ableton Link sessions on your network to share the tempo and the beat with other apps.
     NSRequiresAquaSystemAppearance: false
 
 dmg:

@@ -19,6 +19,13 @@ version and the desktop app share one version number; see
   without losing the beat. While LOCK is on the tempo wins over a sketch's
   own `bpm = …`; switch it off to hand `bpm` back to your sketches. The
   tempo and whether the widget shows are remembered.
+- **Ableton Link** in the desktop app: the BPM widget's LINK button joins the
+  Link session on your network, so hydra plays on the same tempo and the
+  same bar as Ableton Live, Bitwig, Resolume and every other Link app, on
+  the outputs too. The title bar counts the other apps. Changes from the
+  widget go to the whole session; on its own it also takes your taps as the
+  bar. Releasing LOCK leaves the session. On macOS the app asks once for
+  local network access, and Windows may ask to let it through the firewall.
 
 ## [1.3.0] - 2026-12-03
 

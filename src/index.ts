@@ -3,6 +3,9 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Elysia } from "elysia";
 import { VERSION } from "./project.js";
+import { openLinkPeer } from "./server/link/abletonLink";
+import { findLinkLibrary } from "./server/link/library";
+import { createLinkSession } from "./server/link/linkSession";
 import { createMediaFolder, readLines } from "./server/mediaFolder";
 import { createOutputHub } from "./server/outputHub";
 
@@ -53,8 +56,30 @@ function contentTypeFor(path: string) {
 const html = (content: string) =>
   new Response(content, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 
+// Ableton Link (see src/server/link): available where the library is, next
+// to the executable (the desktop app ships it) or in native/link/out from
+// `bun run build:link`; off until the BPM widget turns it on
+const linkLibrary = findLinkLibrary({
+  override: process.env.HYDRACTRL_LINK_LIB,
+  executable: isExecutable ? process.execPath : null,
+  repoRoot: join(__dirname, ".."),
+});
+const link = createLinkSession({
+  open: linkLibrary ? (bpm) => openLinkPeer(linkLibrary, bpm) : null,
+  onTempo: (tempo) => outputHub.linkTempo(tempo),
+  onStatus: () => outputHub.linkStatus(),
+  log: (message) => console.log(message),
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  // Link says goodbye, so its peers drop this one at once
+  process.once(signal, () => {
+    link.dispose();
+    process.exit(0);
+  });
+}
+
 // Fan-out between the UI and external render heads (see src/server/outputHub.ts)
-const outputHub = createOutputHub({ log: (message) => console.log(message) });
+const outputHub = createOutputHub({ log: (message) => console.log(message), link });
 
 // Images and videos for sketches at /media/ (see src/server/mediaFolder.ts).
 // Only the desktop app names a folder, and it sends a control line on stdin
@@ -79,7 +104,12 @@ const app = new Elysia()
   // Chrome-less render head that mirrors the UI over the output socket
   .get("/output", () => html(outputHtml))
   // Lets the client tell this server apart from a static host
-  .get("/api/capabilities", () => ({ name: "hydractrl", outputSync: true, version: VERSION }))
+  .get("/api/capabilities", () => ({
+    name: "hydractrl",
+    outputSync: true,
+    link: link.status().available,
+    version: VERSION,
+  }))
   .ws("/ws/output", {
     open(ws) {
       outputHub.connect(ws.id, (text) => {

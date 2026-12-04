@@ -9,6 +9,7 @@
     "build:client": "bun run build:app && bun run build:site",
     "build:app": "bun build src/client/index.js src/client/output.js --outdir ./public/assets --minify --target browser --jsx-runtime automatic",
     "build:site": "bun build src/site/landing.js --outdir ./public/site --splitting --minify --target browser",
+    "build:link": "bun scripts/build-link.js",
     "build:exe": "bun run build:client && bun build src/index.ts --compile --outfile hydractrl --target bun",
     "build:exe:full": "bun run build:exe && bun run copy:public",
     "copy:public": "bun scripts/copy-public.js",

@@ -34,7 +34,7 @@ for how it works and how to build it.
 - **Advanced code editor** — CodeMirror 6 with Hydra syntax highlighting, code completion, multiple themes and error reporting
 - **Setup code tab** — code that runs before each sketch, for audio settings and globals
 - **Audio reactivity** — Hydra's `a.fft` data out of the box, from the audio input you choose in the system panel (the outputs listen to the same one), guarded by an audio watchdog that logs dropouts and auto-resumes suspended audio
-- **BPM widget with tap tempo** — tap the beat (or `Alt/⌥ + T`) and hydra's arrays step on it, on every output, over the sketch's own `bpm`
+- **BPM widget with tap tempo and Ableton Link** — tap the beat (or `Alt/⌥ + T`) and hydra's arrays step on it, on every output, over the sketch's own `bpm`; in the desktop app, LINK joins the Ableton Link session on your network and follows its tempo and bar
 - **Built-in Hydra documentation** — always at hand while coding
 - **Code overlay** — show your code over the visuals as you type it, on the outputs too (the desktop app's Syphon/Spout output, `/output` pages, the breakout window): set in Fira Code with ligatures and subtle syntax colors, with the cursor, a mark for running or edited, marks on the lines not run yet, the run flash and the scenes and slots, in its own blend mode and opacity
 - **Breakout view** — send visuals to a second window at a precise size for projections or recordings ([OBS](https://obsproject.com/) and [NDI](https://ndi.video/) work great)
@@ -215,6 +215,7 @@ via `window.hydractrl.registerPlugin(...)`.
 bun run lint   # Biome checks (enforced in CI)
 bun test       # unit tests (enforced in CI)
 bun run build  # build the interface and landing page bundles
+bun run build:link  # Ableton Link's library for `bun dev` (needs git, CMake and a C++ compiler; see native/link/README.md)
 ```
 
 Contributions are welcome. Bug reports and feature requests go in
@@ -239,4 +240,5 @@ Built on top of [Hydra](https://hydra.ojack.xyz/) by [Olivia Jack](https://ojack
 with [Bun](https://bun.sh/), [CodeMirror 6](https://codemirror.net/) and the Web MIDI API.
 Made with ❤️ by [D17E](https://www.d17e.dev).
 
-Licensed under the [GNU AGPL v3](./LICENSE).
+Licensed under the [GNU AGPL v3](./LICENSE). The desktop app includes
+[Ableton Link](https://github.com/Ableton/link), © Ableton AG, under the GNU GPL v2 or later.
