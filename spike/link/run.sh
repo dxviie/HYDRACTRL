@@ -29,7 +29,7 @@ mkdir -p vendor out logs bin
 
 # N-API route: the binding, with our binding.gyp
 napi=no
-npm install --no-save --no-package-lock node-addon-api@8 node-gyp@10 > logs/npm.log 2>&1
+npm install --no-save --no-package-lock node-addon-api@8 node-gyp@latest > logs/npm.log 2>&1
 if npx node-gyp rebuild > logs/node-gyp.log 2>&1; then
   cp build/Release/abletonlink.node out/
   napi=yes
