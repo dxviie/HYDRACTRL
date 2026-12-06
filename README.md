@@ -219,8 +219,9 @@ can't send code. There are two ways in, on one port:
   row beside Resolume's layers and to sequence them on the same transport.
 
 It is off until you switch it on. In the desktop app that is Settings ›
-Remote control, where *Allow other devices on this network* lets in an iPad
-running oscseq or TouchOSC on a phone and shows the address to enter there.
+Remote control, where *Allow other devices on this network* lets in oscseq's
+server on another computer or TouchOSC on a phone and shows the address to
+enter there.
 A server you start yourself takes `HYDRACTRL_REMOTE_PORT=3010`, with
 `HYDRACTRL_REMOTE_HOST=0.0.0.0` for the network. The port is separate from
 the interface's and takes nothing but these commands.

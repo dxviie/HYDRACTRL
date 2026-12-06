@@ -21,10 +21,11 @@ Remote control is off until you switch it on:
 
 - **Desktop app**: Settings (`Cmd/Ctrl+,`) › Remote control. *Let other
   programs control HYDRACTRL* opens the port, 3010 unless you choose another.
-  *Allow other devices on this network* lets in an iPad running oscseq or
-  TouchOSC on a phone, and the window then shows the address to enter there;
-  without it only programs on this computer can connect. Changes apply at
-  once, and the window says whether the port is listening.
+  *Allow other devices on this network* lets in oscseq's server on another
+  computer or TouchOSC on a phone, and the window then shows the address to
+  enter there; without it only programs on this computer can connect, which
+  is all oscseq needs when its server runs here too. Changes apply at once,
+  and the window says whether the port is listening.
 - **A server you start yourself** (`bun dev`, the executable): start it with
   `HYDRACTRL_REMOTE_PORT=3010` (any port from 1024 to 65535). It listens on
   this computer only unless `HYDRACTRL_REMOTE_HOST=0.0.0.0` is set too.
