@@ -34,8 +34,11 @@ version and the desktop app share one version number; see
   also reports the slots that hold a sketch, their thumbnails, the active
   slot and the tempo, which [oscseq](https://github.com/dxviie/OSCTRL) uses
   to sequence your slots beside Resolume's clips. Both listen on one port of
-  their own, off until the server is started with `HYDRACTRL_REMOTE_PORT`.
-  See [docs/REMOTE.md](./docs/REMOTE.md).
+  their own, off until you switch it on: in the desktop app under Settings ›
+  Remote control, which applies at once, opens the port to other devices on
+  the network if you allow it and shows the address to enter there; on a
+  server you start yourself with `HYDRACTRL_REMOTE_PORT`. See
+  [docs/REMOTE.md](./docs/REMOTE.md).
 
 ## [1.3.0] - 2026-12-03
 

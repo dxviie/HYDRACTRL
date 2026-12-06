@@ -89,6 +89,7 @@ The **Output** menu (and the settings window, `Cmd/Ctrl+,`) controls:
 | Show Code on Output | Draws your code over the visuals on the output as you type it, with the scenes and slots (Output menu only). Set its blend mode and opacity in the interface's system panel, under CODE OVERLAY. Off by default. |
 | Start output at launch | On by default. |
 | Allow network access | Lets OBS or TouchDesigner on another computer reach the server and its `/output` page. Off by default; applies on the next launch. |
+| Remote control | Lets other programs choose slots and scenes, blank the output, move the XY pad and set the tempo, over OSC or from oscseq (settings window only; see [Remote control](#remote-control)). Off by default; applies at once. |
 
 ### Output window
 
@@ -155,6 +156,38 @@ sketches still use. A sketch holds only the file's address. A shared link or
 an exported bank shows the image or video only on a computer with the same
 file in its media folder.
 
+### Remote control
+
+Other programs can choose slots and scenes, blank the output, move the XY pad
+and set the tempo: anything that sends OSC, such as TouchOSC, Max for Live or
+QLab, and [oscseq](https://github.com/dxviie/OSCTRL), which connects over a
+WebSocket. They cannot send code. [docs/REMOTE.md](../docs/REMOTE.md) lists
+the commands.
+
+It is off until you switch it on in the settings window, under **Remote
+control**:
+
+- **Let other programs control HYDRACTRL** opens the port.
+- **Port** is one number for both ways in, the WebSocket (TCP) and OSC (UDP):
+  3010 unless you choose another. It is not the port the interface uses.
+- **Allow other devices on this network** is for oscseq on an iPad or OSC
+  from another computer. Without it only programs on this computer can
+  connect. With it, the settings window shows the address to enter on the
+  other device. Windows may ask to let `hydractrl.exe` through the firewall;
+  allow it on private networks.
+
+Changes apply straight away, without a restart. The line under the switches
+says what the port is doing: listening, for this computer or the network, or
+why it isn't, such as another program using the port.
+
+The port has no password: whatever can reach it can send these commands, so
+open it to networks you trust and leave it off when nothing uses it.
+
+When the app uses a server that was started outside it (see below), these
+settings don't reach that server: start it with `HYDRACTRL_REMOTE_PORT`
+instead, as [docs/REMOTE.md](../docs/REMOTE.md) describes. The settings
+window still shows what that server's port is doing.
+
 ### Things to know
 
 - **Your banks live in the app.** The desktop app has its own browser storage,
@@ -217,6 +250,7 @@ desktop/
     outputWindow.js  the output window: in a window or fullscreen on a display
     displays.js      the displays, named and found again
     media.js         copy dropped images and videos into the media folder
+    remote.js        the remote-control port: what the server is asked, what it answers
     settings.js      defaults, validation, atomic JSON store
     security.js      permissions, navigation and popup policy
     windows.js       main + settings windows, crash recovery

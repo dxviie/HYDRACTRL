@@ -150,6 +150,8 @@ select:disabled {
 }
 
 .switch {
+  /* Holds its hidden checkbox, so that focusing it scrolls the switch into view */
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -235,4 +237,38 @@ select:disabled {
   white-space: nowrap;
   color: var(--text);
   user-select: text;
+}
+
+.remote-status {
+  align-items: flex-start;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.remote-status .dot {
+  margin-top: 5px;
+}
+
+.remote-status .status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.remote-title {
+  font-weight: 600;
+}
+
+.remote-address code {
+  color: var(--accent);
+  user-select: text;
+}
+
+.remote-address .nowrap {
+  white-space: nowrap;
+}
+
+#remote-warning {
+  white-space: pre-line;
 }

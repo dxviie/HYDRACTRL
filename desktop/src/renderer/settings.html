@@ -97,6 +97,34 @@
       </label>
     </section>
 
+    <section class="card" id="section-remote">
+      <h2>Remote control</h2>
+      <label class="switch">
+        <input type="checkbox" id="remoteEnabled">
+        <span class="track"></span>
+        <span class="label">Let other programs control HYDRACTRL<small>They can choose slots and scenes, blank the output, move the XY pad and set the tempo, over OSC or from oscseq. They cannot send code.</small></span>
+      </label>
+      <div class="field">
+        <label for="remotePort">Port</label>
+        <input id="remotePort" type="number" min="1024" max="65535" step="1">
+        <p class="hint">One number for both: the WebSocket (TCP) and OSC (UDP).</p>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="remoteNetwork">
+        <span class="track"></span>
+        <span class="label">Allow other devices on this network<small>For oscseq on an iPad or OSC from another computer. Without it only programs on this computer can connect.</small></span>
+      </label>
+      <div class="status-row remote-status" role="status">
+        <span class="dot" id="remote-dot"></span>
+        <div class="status-text">
+          <div class="remote-title" id="remote-title">Off</div>
+          <p class="remote-address" id="remote-address" hidden></p>
+          <p class="hint" id="remote-others" hidden></p>
+        </div>
+      </div>
+      <div class="error-box" id="remote-warning" hidden></div>
+    </section>
+
     <section class="card" id="section-media">
       <h2>Media</h2>
       <div class="kv">

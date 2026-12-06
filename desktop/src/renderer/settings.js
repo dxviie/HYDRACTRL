@@ -28,6 +28,14 @@
     copyUrl: $("copy-url"),
     openOutput: $("open-output"),
     allowNetwork: $("allowNetwork"),
+    remoteEnabled: $("remoteEnabled"),
+    remotePort: $("remotePort"),
+    remoteNetwork: $("remoteNetwork"),
+    remoteDot: $("remote-dot"),
+    remoteTitle: $("remote-title"),
+    remoteAddress: $("remote-address"),
+    remoteOthers: $("remote-others"),
+    remoteWarning: $("remote-warning"),
     mediaFolder: $("media-folder"),
     showMedia: $("show-media"),
     chooseMedia: $("choose-media"),
@@ -259,6 +267,7 @@
     els.openOutput.disabled = !url;
     els.allowNetwork.checked = settings.server.allowNetwork;
 
+    renderRemote(state.remote, server);
     renderMedia(state.media);
 
     els.dropped.textContent =
@@ -267,6 +276,133 @@
     els.serverMode.textContent = describeServer(server);
     els.logPath.textContent = shortenPath(app.logPath);
     els.logPath.title = app.logPath;
+  }
+
+  /**
+   * The remote-control port in words: what the server says it does, and
+   * while it says nothing, why. `reachable` is true when another device can
+   * connect, which is when the address to enter there is worth showing.
+   */
+  function describeRemote(remote, server) {
+    const { status } = remote;
+    // A server started outside the app doesn't follow these settings
+    const reason = remote.unavailableReason || "";
+    if (remote.pending) {
+      return { tone: "starting", title: "Checking…", warning: reason, reachable: false };
+    }
+    if (status) {
+      if (status.websocket && status.osc) {
+        const where = status.network ? "on this network" : "on this computer only";
+        return {
+          tone: "running",
+          title: `Listening on port ${status.port}, ${where}`,
+          warning: reason,
+          reachable: status.network,
+        };
+      }
+      let title = `Not listening on port ${status.port}`;
+      if (status.osc) title = `OSC is listening on port ${status.port}, the WebSocket is not`;
+      if (status.websocket) title = `The WebSocket is listening on port ${status.port}, OSC is not`;
+      const failure =
+        status.errors.length > 0
+          ? status.errors.join("\n")
+          : "The port could not be opened. Another program may be using it: try another port.";
+      return {
+        tone: "error",
+        title,
+        warning: reason ? `${failure}\n${reason}` : failure,
+        reachable: status.network && (status.websocket || status.osc),
+      };
+    }
+    if (!remote.available) {
+      return {
+        tone: "stopped",
+        title: "Off on the server HYDRACTRL is using",
+        warning: reason,
+        reachable: false,
+      };
+    }
+    if (!remote.enabled) return { tone: "stopped", title: "Off", warning: "", reachable: false };
+    if (server.status === "ready") {
+      return {
+        tone: "error",
+        title: "Not listening",
+        warning: "The server didn't open the port. The log file has the details.",
+        reachable: false,
+      };
+    }
+    if (server.status === "failed" || server.status === "stopped") {
+      return {
+        tone: "error",
+        title: "Not listening: the server isn't running",
+        warning: "",
+        reachable: false,
+      };
+    }
+    return { tone: "starting", title: "Waiting for the server…", warning: "", reachable: false };
+  }
+
+  /** Set an element's text only when it changes, so a selection in it survives a render. */
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  function codeElement(text) {
+    const element = document.createElement("code");
+    element.textContent = text;
+    return element;
+  }
+
+  /**
+   * What to enter on another device: this computer's address on the network
+   * and the port, for the programs the port answers. Rebuilt only when it
+   * changes, so an address selected for copying stays selected.
+   */
+  function renderRemoteAddress(status, addresses) {
+    const [address, ...others] = addresses;
+    let programs = "oscseq or your OSC tool";
+    if (!status.osc) programs = "oscseq";
+    if (!status.websocket) programs = "your OSC tool";
+    const key = `${programs}|${address || ""}|${status.port}`;
+    if (els.remoteAddress.dataset.key !== key) {
+      els.remoteAddress.dataset.key = key;
+      if (address) {
+        const port = document.createElement("span");
+        port.className = "nowrap";
+        port.append("port ", codeElement(String(status.port)));
+        els.remoteAddress.replaceChildren(
+          `In ${programs}, enter `,
+          codeElement(address),
+          " and ",
+          port,
+        );
+      } else {
+        els.remoteAddress.textContent =
+          "This computer has no network address yet. Connect it to a network to reach it from another device.";
+      }
+    }
+    setText(
+      els.remoteOthers,
+      others.length > 0 ? `This computer's other addresses: ${others.join(", ")}` : "",
+    );
+    els.remoteOthers.hidden = others.length === 0;
+  }
+
+  function renderRemote(remote, server) {
+    if (!remote) return;
+    els.remoteEnabled.checked = remote.enabled;
+    if (!isEditing(els.remotePort)) els.remotePort.value = remote.port;
+    els.remoteNetwork.checked = remote.allowNetwork;
+
+    const described = describeRemote(remote, server);
+    els.remoteDot.dataset.tone = described.tone;
+    setText(els.remoteTitle, described.title);
+    setText(els.remoteWarning, described.warning);
+    els.remoteWarning.hidden = !described.warning;
+
+    els.remoteAddress.hidden = !described.reachable;
+    if (described.reachable) renderRemoteAddress(remote.status, remote.addresses || []);
+    else els.remoteOthers.hidden = true;
   }
 
   function renderMedia(media) {
@@ -371,6 +507,22 @@
       update({ server: { allowNetwork: els.allowNetwork.checked } }),
     );
 
+    els.remoteEnabled.addEventListener("change", () =>
+      update({ remote: { enabled: els.remoteEnabled.checked } }),
+    );
+    els.remotePort.addEventListener("change", () => {
+      const port = Number.parseInt(els.remotePort.value, 10);
+      if (Number.isFinite(port)) update({ remote: { port } });
+      // An emptied field goes back to the port in the settings
+      else if (state?.remote) els.remotePort.value = state.remote.port;
+    });
+    els.remotePort.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") els.remotePort.blur();
+    });
+    els.remoteNetwork.addEventListener("change", () =>
+      update({ remote: { allowNetwork: els.remoteNetwork.checked } }),
+    );
+
     els.copyUrl.addEventListener("click", () => {
       api
         .copyServerUrl()
@@ -404,12 +556,15 @@
       outputWindow: els.outputWindow,
       name: els.name,
       server: els.allowNetwork,
+      remote: els.remoteEnabled,
       media: els.chooseMedia,
     };
     const target = map[section];
     if (!target) return;
-    target.scrollIntoView({ block: "center" });
-    target.focus();
+    // For a switch, show the whole card: what it does is told on the lines around it
+    const shown = target.type === "checkbox" ? target.closest(".card") : target;
+    shown.scrollIntoView({ block: "center" });
+    target.focus({ preventScroll: true });
     if (typeof target.select === "function") target.select();
   }
 
@@ -422,6 +577,14 @@
   bind();
   api.onState(render);
   api.onFocusSection(focusSection);
+  // Coming back from the system's network settings: this computer's
+  // addresses may have changed
+  window.addEventListener("focus", () => {
+    api
+      .getState()
+      .then(render)
+      .catch(() => {});
+  });
   api
     .getState()
     .then((initial) => {

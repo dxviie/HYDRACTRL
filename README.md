@@ -21,6 +21,7 @@ HYDRACTRL comes in two flavours with the same interface, scenes and shortcuts:
 | MIDI (Korg nanoPAD2) | Chrome and Edge | Yes |
 | Syphon (macOS) / Spout (Windows) output | No | Yes, 720p to 4K, 24 to 120 fps, optional alpha |
 | Images and videos dropped on the editor | No | Yes, from a media folder |
+| Remote control over OSC, sequencing from [oscseq](https://github.com/dxviie/OSCTRL) | Only on a server you run yourself | Yes, a switch in the settings |
 
 The desktop app is an Electron shell around the same interface, with a live
 Syphon or Spout feed of your visuals for Resolume, MadMapper, VDMX,
@@ -217,12 +218,13 @@ can't send code. There are two ways in, on one port:
   [oscseq](https://github.com/dxviie/OSCTRL) uses it to show your slots as a
   row beside Resolume's layers and to sequence them on the same transport.
 
-It is off until the server is given a port: start it with
-`HYDRACTRL_REMOTE_PORT=3010`, and add `HYDRACTRL_REMOTE_HOST=0.0.0.0` to let
-other devices on the network in (it listens on this computer only otherwise).
-The port is separate from the interface's and takes nothing but these
-commands. **[docs/REMOTE.md](./docs/REMOTE.md)** lists every command and
-message.
+It is off until you switch it on. In the desktop app that is Settings ›
+Remote control, where *Allow other devices on this network* lets in an iPad
+running oscseq or TouchOSC on a phone and shows the address to enter there.
+A server you start yourself takes `HYDRACTRL_REMOTE_PORT=3010`, with
+`HYDRACTRL_REMOTE_HOST=0.0.0.0` for the network. The port is separate from
+the interface's and takes nothing but these commands.
+**[docs/REMOTE.md](./docs/REMOTE.md)** lists every command and message.
 
 ## Plugins
 

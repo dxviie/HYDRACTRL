@@ -17,11 +17,17 @@ it only ever takes the commands on this page.
 
 ## Switching it on
 
-Remote control is off until the server is given a port: start it with
-`HYDRACTRL_REMOTE_PORT=3010` (any port from 1024 to 65535). It listens on
-this computer only unless `HYDRACTRL_REMOTE_HOST=0.0.0.0` is set too, which
-lets other devices on the network in (an iPad running oscseq, TouchOSC on a
-phone).
+Remote control is off until you switch it on:
+
+- **Desktop app**: Settings (`Cmd/Ctrl+,`) › Remote control. *Let other
+  programs control HYDRACTRL* opens the port, 3010 unless you choose another.
+  *Allow other devices on this network* lets in an iPad running oscseq or
+  TouchOSC on a phone, and the window then shows the address to enter there;
+  without it only programs on this computer can connect. Changes apply at
+  once, and the window says whether the port is listening.
+- **A server you start yourself** (`bun dev`, the executable): start it with
+  `HYDRACTRL_REMOTE_PORT=3010` (any port from 1024 to 65535). It listens on
+  this computer only unless `HYDRACTRL_REMOTE_HOST=0.0.0.0` is set too.
 
 There is no password. Whatever can reach the port can send these commands
 and read what the WebSocket says, and on this computer that includes a web
@@ -128,6 +134,9 @@ For those working on HYDRACTRL itself:
   and `HYDRACTRL_REMOTE_HOST` when it starts, and a control line on its stdin
   changes them while it runs:
   `{"type":"remote","port":3010,"host":"127.0.0.1"}` (`"port":0` for off).
+- The desktop app sends both from its `remote` setting
+  (`desktop/src/main/remote.js`) and reads `/api/capabilities` back to show
+  what the port is doing.
 - The output hub (`src/server/outputHub.ts`) has a third role next to
   `controller` and `output`: `remote`. A remote's commands go to one
   controller as `{ "type": "remote", "command": { … } }`. That controller says
