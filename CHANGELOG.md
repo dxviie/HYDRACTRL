@@ -26,6 +26,16 @@ version and the desktop app share one version number; see
   widget go to the whole session; on its own it also takes your taps as the
   bar. Releasing LOCK leaves the session. On macOS the app asks once for
   local network access, and Windows may ask to let it through the firewall.
+- **Remote control over OSC and a WebSocket**: other programs can choose a
+  slot or a scene, blank the output, run the code again, move the XY pad and
+  set or tap the tempo, without being able to send code. OSC over UDP for
+  TouchOSC, Max for Live, TidalCycles and the like (`/hydractrl/slot 1 5`,
+  `/hydractrl/xy 0.25 0.75`, `/hydractrl/tempo/tap`), and a WebSocket that
+  also reports the slots that hold a sketch, their thumbnails, the active
+  slot and the tempo, which [oscseq](https://github.com/dxviie/OSCTRL) uses
+  to sequence your slots beside Resolume's clips. Both listen on one port of
+  their own, off until the server is started with `HYDRACTRL_REMOTE_PORT`.
+  See [docs/REMOTE.md](./docs/REMOTE.md).
 
 ## [1.3.0] - 2026-12-03
 

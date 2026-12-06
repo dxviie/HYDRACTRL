@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { clampSlotsPanelWidth, clearStoredSlots, slotsPanelWidth } from "./SlotsPanel.js";
+import {
+  clampSlotsPanelWidth,
+  clearStoredSlots,
+  readStoredBank,
+  slotsPanelWidth,
+} from "./SlotsPanel.js";
 
 describe("slots panel width", () => {
   test("fits 8 square slots of a size, the gaps between them and the padding", () => {
@@ -66,6 +71,46 @@ describe("clearing saved slots", () => {
       "hydractrl-slot-bank-0-slot-15",
       "hydractrl-slot-bank-2-slot-3",
       "hydractrl-theme",
+    ]);
+  });
+});
+
+describe("reading the saved slots", () => {
+  const THUMBNAIL = "data:image/jpeg;base64,";
+
+  test("lists the slots that hold a sketch, by scene and then slot", () => {
+    // Saved out of order, as slots are
+    const storage = createStorage([
+      ...savedSlot(2, 3),
+      ...savedSlot(0, 15),
+      ...savedSlot(0, 0),
+      ["hydractrl-theme", "theme-dark"],
+    ]);
+    expect(readStoredBank(storage)).toEqual([
+      { scene: 0, slot: 0, thumbnail: THUMBNAIL },
+      { scene: 0, slot: 15, thumbnail: THUMBNAIL },
+      { scene: 2, slot: 3, thumbnail: THUMBNAIL },
+    ]);
+  });
+
+  test("answers null for a slot without a thumbnail", () => {
+    const storage = createStorage([["hydractrl-slot-bank-1-slot-4", "noise().out()"]]);
+    expect(readStoredBank(storage)).toEqual([{ scene: 1, slot: 4, thumbnail: null }]);
+  });
+
+  test("leaves out a slot that holds no code, whatever else is kept of it", () => {
+    const storage = createStorage([
+      ["hydractrl-slot-bank-0-slot-1", ""],
+      ["hydractrl-slot-bank-0-slot-2-thumbnail", THUMBNAIL],
+      ["hydractrl-slot-bank-0-slot-2-thumbnail-timestamp", "1"],
+    ]);
+    expect(readStoredBank(storage)).toEqual([]);
+  });
+
+  test("needs no more of storage than getItem", () => {
+    const items = new Map(savedSlot(3, 7));
+    expect(readStoredBank({ getItem: (key) => items.get(key) ?? null })).toEqual([
+      { scene: 3, slot: 7, thumbnail: THUMBNAIL },
     ]);
   });
 });

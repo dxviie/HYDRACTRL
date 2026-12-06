@@ -11,6 +11,12 @@
  * Apart from calling the registered send functions it has no side effects,
  * so it is unit tested without a network.
  *
+ * A third role, the "remote", is another program that chooses slots and
+ * scenes, blanks the output, moves the XY pad or sets the tempo
+ * (docs/REMOTE.md, src/server/remote). Remotes come in on a port of their
+ * own and the server registers them as such: they never say hello, so they
+ * can't become a controller or an output, and all they may send is a command.
+ *
  * Protocol (JSON text frames):
  *   client -> hub   { type: "hello", role: "controller" | "output", primary? }
  *   controller -> hub { type: "sketch", setup, main, runId? } fan-out to outputs
@@ -25,6 +31,10 @@
  *                                                            fan-out to outputs, or to Link
  *   controller -> hub { type: "link", enabled }               Ableton Link on or off
  *   controller -> hub { type: "run", id, setup, main }       to primary outputs only
+ *   controller -> hub { type: "remote-status", scene, slot, blank }
+ *                                                            kept; to remotes as status
+ *   controller -> hub { type: "remote-bank", slots: [{ scene, slot, thumbnail }] }
+ *                                                            kept; to remotes as bank
  *   output -> hub   { type: "result", id, success, message? } to the controller that asked
  *   output -> hub   { type: "error", message }               fan-out to controllers
  *   hub -> controller { type: "outputs", count, primaries }  on every change
@@ -33,6 +43,13 @@
  *   hub -> controller { type: "link", available, enabled, peers } on hello and every change
  *   hub -> all        { type: "tempo", locked: true, bpm, anchor, source: "link" }
  *                                                            Link's tempo, while it is on
+ *   remote -> hub     { type: "slot" | "scene" | "blank" | "run" | "xy" | "tempo" | "tap", ... }
+ *                                                            a command, to one controller
+ *   hub -> controller { type: "remote", command }            a remote's command
+ *   hub -> remote     { type: "status", ready, scene, slot, blank }
+ *   hub -> remote     { type: "bank", slots: [{ scene, slot, thumbnail }] }
+ *   hub -> remote     { type: "tempo", bpm, locked, anchor }
+ *                                                            each on connect and on every change
  *
  * A primary output is the desktop app's own output (`/output?primary`), which
  * the interface shows instead of rendering every sketch itself. The
@@ -49,10 +66,29 @@
  * goes to Link instead of the outputs, which hear the result from Link. The
  * tempo a controller sends as it connects (`initial`) gives way to Link's,
  * and a released one turns Link off.
+ *
+ * A remote's command needs an interface to carry it out: the slots live in
+ * the interface's browser storage. A controller that takes commands says so
+ * by telling the hub what it shows (`remote-status`, and `remote-bank` for
+ * the slots that hold a sketch), and the one of those that connected first,
+ * the executor, is sent every command; with none, commands are dropped. The
+ * remotes hear what the executor shows as `status` and `bank` (not ready and
+ * empty without one) and the tempo the hub has, a controller's or Link's,
+ * and never anything else: no sketch, no editor, no overlay. An OSC message
+ * (`remoteCommand`) is a command from no client at all. The `hello` a remote
+ * hears first is the listener's (src/server/remote/remoteControl.ts), which
+ * knows the version; the hub's messages follow it.
  */
 
 import type { LinkStatus, LinkTempo, LinkTempoRequest } from "./link/linkSession";
+import {
+  REMOTE_SCENES,
+  REMOTE_SLOTS,
+  type RemoteCommand,
+  parseRemoteCommand,
+} from "./remote/commands";
 
+/** What a socket says it is. Remotes don't say: the server registers them (`connectRemote`). */
 export type ClientRole = "controller" | "output";
 
 export interface HelloMessage {
@@ -171,6 +207,30 @@ export interface ErrorMessage {
   message: string;
 }
 
+/**
+ * From a controller that carries out the remotes' commands: the active scene
+ * and slot, and whether the output is blanked.
+ */
+export interface RemoteStatusMessage {
+  type: "remote-status";
+  scene: number;
+  slot: number;
+  blank: boolean;
+}
+
+/** A slot that holds a sketch, with its picture as a data URL when it has one. */
+export interface BankSlot {
+  scene: number;
+  slot: number;
+  thumbnail: string | null;
+}
+
+/** From a controller: the slots that hold a sketch. */
+export interface RemoteBankMessage {
+  type: "remote-bank";
+  slots: BankSlot[];
+}
+
 export type IncomingMessage =
   | HelloMessage
   | SketchMessage
@@ -184,7 +244,9 @@ export type IncomingMessage =
   | LinkMessage
   | RunMessage
   | ResultMessage
-  | ErrorMessage;
+  | ErrorMessage
+  | RemoteStatusMessage
+  | RemoteBankMessage;
 
 export interface OutputsMessage {
   type: "outputs";
@@ -204,6 +266,12 @@ export interface OutputErrorMessage {
   outputId: string;
 }
 
+/** A remote's command, for the controller that carries it out. */
+export interface RemoteCommandMessage {
+  type: "remote";
+  command: RemoteCommand;
+}
+
 export type OutgoingMessage =
   | SketchMessage
   | StateMessage
@@ -218,7 +286,38 @@ export type OutgoingMessage =
   | NoOutputResultMessage
   | OutputsMessage
   | OutputErrorMessage
-  | LinkStatusMessage;
+  | LinkStatusMessage
+  | RemoteCommandMessage;
+
+/**
+ * To a remote: whether an interface is there to carry commands out (`ready`),
+ * its active scene and slot (null while there is none) and whether the
+ * output is blanked.
+ */
+export interface StatusMessage {
+  type: "status";
+  ready: boolean;
+  scene: number | null;
+  slot: number | null;
+  blank: boolean;
+}
+
+/** To a remote: the slots that hold a sketch, by scene and then slot. */
+export interface BankMessage {
+  type: "bank";
+  slots: BankSlot[];
+}
+
+/** To a remote: the tempo the hub has, a controller's or Link's. */
+export interface RemoteTempoMessage {
+  type: "tempo";
+  bpm: number;
+  locked: boolean;
+  anchor: number;
+}
+
+/** Everything a remote is ever sent by the hub. */
+export type RemoteOutgoingMessage = StatusMessage | BankMessage | RemoteTempoMessage;
 
 interface HubClient {
   id: string;
@@ -226,6 +325,16 @@ interface HubClient {
   primary: boolean;
   /** A primary output that was sent a sketch to show. */
   hasSketch: boolean;
+  /** A controller that carries out the remotes' commands: what it shows. */
+  remoteStatus: RemoteStatusMessage | null;
+  /** Its slots that hold a sketch, as the `bank` message the remotes are sent. */
+  remoteBank: string | null;
+  send: (text: string) => void;
+}
+
+/** Another program on the remote-control port; it never has another role. */
+interface RemoteClient {
+  id: string;
   send: (text: string) => void;
 }
 
@@ -253,6 +362,10 @@ const MAX_SLOTS = 64;
 export const MAX_AUDIO_INPUT_LENGTH = 512;
 /** Beyond any tempo the interface sends; it keeps its own, narrower range. */
 export const MAX_TEMPO_BPM = 1000;
+/** Upper bound for the slots of a remote-bank message: every slot of every scene. */
+export const MAX_BANK_SLOTS = REMOTE_SCENES * REMOTE_SLOTS;
+/** Upper bound for a slot's thumbnail, a data URL (the interface's are 32 by 32 pixels). */
+export const MAX_THUMBNAIL_LENGTH = 64 * 1024;
 
 /** A CSS blend mode's shape; the output page only applies the ones it knows. */
 const BLEND_MODE_PATTERN = /^[a-z-]{1,32}$/;
@@ -281,6 +394,30 @@ function toFlags(value: unknown): boolean[] {
 
 function isRunId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_RUN_ID_LENGTH;
+}
+
+function toThumbnail(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > MAX_THUMBNAIL_LENGTH) return null;
+  return value.startsWith("data:image/") ? value : null;
+}
+
+/**
+ * The slots of a remote-bank message, each once, by scene and then slot.
+ * Entries that aren't a slot are left out.
+ */
+function toBankSlots(value: unknown): BankSlot[] | null {
+  if (!Array.isArray(value)) return null;
+  const slots = new Map<number, BankSlot>();
+  for (const entry of value.slice(0, MAX_BANK_SLOTS)) {
+    if (!entry || typeof entry !== "object") continue;
+    const { scene, slot, thumbnail } = entry as Record<string, unknown>;
+    if (!isIndex(scene, REMOTE_SCENES) || !isIndex(slot, REMOTE_SLOTS)) continue;
+    const position = scene * REMOTE_SLOTS + slot;
+    if (!slots.has(position)) {
+      slots.set(position, { scene, slot, thumbnail: toThumbnail(thumbnail) });
+    }
+  }
+  return [...slots.entries()].sort(([a], [b]) => a - b).map(([, slot]) => slot);
 }
 
 /** The setup and main code of a sketch or run, or null when malformed or too long. */
@@ -408,6 +545,21 @@ export function parseIncomingMessage(raw: unknown): IncomingMessage | null {
     case "error":
       if (typeof message.message !== "string") return null;
       return { type: "error", message: message.message.slice(0, MAX_ERROR_LENGTH) };
+    case "remote-status":
+      if (!isIndex(message.scene, REMOTE_SCENES) || !isIndex(message.slot, REMOTE_SLOTS)) {
+        return null;
+      }
+      if (typeof message.blank !== "boolean") return null;
+      return {
+        type: "remote-status",
+        scene: message.scene,
+        slot: message.slot,
+        blank: message.blank,
+      };
+    case "remote-bank": {
+      const slots = toBankSlots(message.slots);
+      return slots ? { type: "remote-bank", slots } : null;
+    }
     default:
       return null;
   }
@@ -431,8 +583,27 @@ export interface OutputHubOptions {
 
 const NO_LINK: LinkStatus = { available: false, enabled: false, peers: 0 };
 
+/** What the remotes hear while no controller carries their commands out. */
+const NOT_READY: StatusMessage = {
+  type: "status",
+  ready: false,
+  scene: null,
+  slot: null,
+  blank: false,
+};
+
+function bankText(slots: BankSlot[]) {
+  const bank: BankMessage = { type: "bank", slots };
+  return JSON.stringify(bank);
+}
+
+const EMPTY_BANK = bankText([]);
+
 export function createOutputHub({ log = () => {}, link = null }: OutputHubOptions = {}) {
+  /** Controllers and outputs, in the order they connected. */
   const clients = new Map<string, HubClient>();
+  /** Remotes, apart from the others: nothing meant for those can reach them. */
+  const remotes = new Map<string, RemoteClient>();
   let lastSketch: SketchMessage | null = null;
   let lastState: StateMessage | null = null;
   let lastOverlay: OverlayMessage | null = null;
@@ -442,8 +613,15 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
   let lastTempo: TempoMessage | null = null;
   /** Runs sent to the primary outputs: run id -> id of the controller that asked. */
   const pendingRuns = new Map<string, string>();
+  /**
+   * What the remotes were last told, as sent: a remote that connects gets
+   * these, and a status or a bank that didn't change isn't sent again.
+   */
+  let remoteStatusText = JSON.stringify(NOT_READY);
+  let remoteBankText = EMPTY_BANK;
+  let remoteTempoText: string | null = null;
 
-  function safeSend(client: HubClient, text: string) {
+  function safeSend(client: HubClient | RemoteClient, text: string) {
     try {
       client.send(text);
     } catch (error) {
@@ -487,6 +665,51 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
     return { type: "link", ...(link?.status() ?? NO_LINK) };
   }
 
+  function sendToRemotes(text: string) {
+    for (const remote of remotes.values()) safeSend(remote, text);
+  }
+
+  /**
+   * The controller that carries out the remotes' commands: of those that
+   * said what they show, the one that connected first.
+   */
+  function executor(): HubClient | null {
+    for (const client of clients.values()) {
+      if (client.role === "controller" && client.remoteStatus) return client;
+    }
+    return null;
+  }
+
+  /** Tell the remotes what the executor shows, where that changed. */
+  function updateRemotes() {
+    const from = executor();
+    const shown = from?.remoteStatus;
+    const status: StatusMessage = shown
+      ? { type: "status", ready: true, scene: shown.scene, slot: shown.slot, blank: shown.blank }
+      : NOT_READY;
+    const statusText = JSON.stringify(status);
+    if (statusText !== remoteStatusText) {
+      remoteStatusText = statusText;
+      sendToRemotes(statusText);
+    }
+    const bank = from?.remoteBank ?? EMPTY_BANK;
+    if (bank !== remoteBankText) {
+      remoteBankText = bank;
+      sendToRemotes(bank);
+    }
+  }
+
+  /** Tell the remotes the tempo, where it changed. */
+  function updateRemoteTempo() {
+    if (!lastTempo) return;
+    const { bpm, locked, anchor } = lastTempo;
+    const tempo: RemoteTempoMessage = { type: "tempo", bpm, locked, anchor };
+    const tempoText = JSON.stringify(tempo);
+    if (tempoText === remoteTempoText) return;
+    remoteTempoText = tempoText;
+    sendToRemotes(tempoText);
+  }
+
   /** Link's tempo, to every client: the controllers follow it too. */
   function sendLinkTempo(tempo: LinkTempo) {
     lastTempo = {
@@ -498,6 +721,7 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
     };
     broadcast("output", lastTempo);
     broadcast("controller", lastTempo);
+    updateRemoteTempo();
   }
 
   /** A tempo from a controller; false when it was ignored. */
@@ -519,6 +743,7 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
     }
     lastTempo = { type: "tempo", locked, bpm, anchor };
     broadcast("output", lastTempo);
+    updateRemoteTempo();
     return true;
   }
 
@@ -549,10 +774,37 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
 
   /** Register a freshly opened socket. Its role is unknown until it says hello. */
   function connect(id: string, send: (text: string) => void) {
-    clients.set(id, { id, role: null, primary: false, hasSketch: false, send });
+    clients.set(id, {
+      id,
+      role: null,
+      primary: false,
+      hasSketch: false,
+      remoteStatus: null,
+      remoteBank: null,
+      send,
+    });
+    updateRemotes();
+  }
+
+  /**
+   * Register a client of the remote-control port. It is a remote for as long
+   * as it stays, and is told at once what there is to know: the status, the
+   * bank and, when the hub has one, the tempo.
+   */
+  function connectRemote(id: string, send: (text: string) => void) {
+    const remote: RemoteClient = { id, send };
+    remotes.set(id, remote);
+    log(`[output-hub] remote ${id} connected`);
+    safeSend(remote, remoteStatusText);
+    safeSend(remote, remoteBankText);
+    if (remoteTempoText) safeSend(remote, remoteTempoText);
   }
 
   function disconnect(id: string) {
+    if (remotes.delete(id)) {
+      log(`[output-hub] remote ${id} disconnected (${remotes.size} left)`);
+      return;
+    }
     const client = clients.get(id);
     if (!client) return;
     clients.delete(id);
@@ -564,7 +816,31 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
       for (const [runId, controllerId] of pendingRuns) {
         if (controllerId === id) pendingRuns.delete(runId);
       }
+      // The remotes' commands go to the next controller that takes them, if any
+      updateRemotes();
     }
+  }
+
+  /**
+   * A command for the controller that carries the remotes' commands out;
+   * the way in for OSC, which has no client.
+   * @returns false when there is no such controller: the command is dropped.
+   */
+  function remoteCommand(command: RemoteCommand): boolean {
+    const target = executor();
+    if (!target) return false;
+    deliver(target, { type: "remote", command });
+    return true;
+  }
+
+  /**
+   * Handle a message from a registered remote: a command, or nothing.
+   * @returns true when it was a valid command and a controller was sent it.
+   */
+  function remoteMessage(id: string, raw: unknown): boolean {
+    if (!remotes.has(id)) return false;
+    const command = parseRemoteCommand(raw);
+    return command ? remoteCommand(command) : false;
   }
 
   /**
@@ -581,6 +857,9 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
       case "hello":
         client.role = parsed.role;
         client.primary = parsed.primary === true;
+        // Whatever it said it shows was said in another role, or another life
+        client.remoteStatus = null;
+        client.remoteBank = null;
         if (parsed.role === "output") {
           log(`[output-hub] ${client.primary ? "primary " : ""}output ${id} connected`);
           if (lastSketch) {
@@ -599,6 +878,7 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
           deliver(client, linkStatus());
           if (link?.isEnabled() && lastTempo?.source === "link") deliver(client, lastTempo);
         }
+        updateRemotes();
         return true;
       case "sketch":
         if (client.role !== "controller") return false;
@@ -671,6 +951,16 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
         if (client.role !== "output") return false;
         broadcast("controller", { type: "output-error", message: parsed.message, outputId: id });
         return true;
+      case "remote-status":
+        if (client.role !== "controller") return false;
+        client.remoteStatus = parsed;
+        updateRemotes();
+        return true;
+      case "remote-bank":
+        if (client.role !== "controller") return false;
+        client.remoteBank = bankText(parsed.slots);
+        updateRemotes();
+        return true;
       default:
         return false;
     }
@@ -678,11 +968,15 @@ export function createOutputHub({ log = () => {}, link = null }: OutputHubOption
 
   return {
     connect,
+    connectRemote,
     disconnect,
     message,
+    remoteMessage,
+    remoteCommand,
     outputCount: () => count("output"),
     primaryCount: () => primaryOutputs().length,
     controllerCount: () => count("controller"),
+    remoteCount: () => remotes.size,
     pendingRunCount: () => pendingRuns.size,
     getLastSketch: () => lastSketch,
     getLastState: () => lastState,

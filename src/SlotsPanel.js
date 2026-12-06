@@ -53,6 +53,24 @@ export function clearStoredSlots(storage, what, scene = 0) {
   return removed;
 }
 
+/**
+ * The slots that hold a sketch in `storage` (local storage, or anything with
+ * its `getItem`), by scene and then slot: `[{ scene, slot, thumbnail }]`,
+ * where `thumbnail` is the slot's picture as a data URL, or null when it has
+ * none.
+ */
+export function readStoredBank(storage) {
+  const bank = [];
+  for (let scene = 0; scene < 4; scene++) {
+    for (let slot = 0; slot < 16; slot++) {
+      const key = slotStorageKey(scene, slot);
+      if (!storage.getItem(key)) continue;
+      bank.push({ scene, slot, thumbnail: storage.getItem(`${key}-thumbnail`) || null });
+    }
+  }
+  return bank;
+}
+
 /** The panel width at which the slots are `slotSize` pixels. */
 export function slotsPanelWidth(slotSize) {
   return slotSize * 8 + SLOT_GAP * 7 + PANEL_PADDING * 2;
@@ -423,6 +441,12 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
     options.onChange(state);
   }
 
+  // Tell options.onContentChange that what the slots hold changed, in any
+  // scene: their code or their thumbnails (see readStoredBank)
+  function notifyContentChange() {
+    if (typeof options.onContentChange === "function") options.onContentChange();
+  }
+
   // Function to update the dots to reflect which banks have content
   function updateBankDots() {
     for (let i = 0; i < 4; i++) {
@@ -522,6 +546,7 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
 
       // Update bank dots to reflect new content
       updateBankDots();
+      notifyContentChange();
 
       // Run the code first (to ensure visuals are updated) then capture screenshot
       const success = await runCode(editor, hydra);
@@ -641,6 +666,7 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
 
         // Reload thumbnails for current bank after purging
         loadAllSlotsForCurrentBank();
+        notifyContentChange();
         return true; // Thumbnails were purged
       }
 
@@ -716,6 +742,7 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
           } catch (storageError) {
             console.warn("Could not save slot thumbnail (storage full?):", storageError);
           }
+          notifyContentChange();
 
           // Update the slot thumbnail if the target bank is visible
           if (targetBankIndex === currentBank) {
@@ -823,6 +850,7 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
       loadAllSlotsForCurrentBank();
       setActiveSlot(activeSlotIndex, false);
       updateBankDots();
+      notifyContentChange();
       if (choice === "thumbnails") {
         notify(`Cleared ${removed} thumbnails`);
       } else {
@@ -1138,6 +1166,7 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
     // Reload current bank
     loadAllSlotsForCurrentBank();
     updateBankDots();
+    notifyContentChange();
 
     // Execute the first slot that has code after loading
     let firstSlotExecuted = false;
@@ -1242,6 +1271,7 @@ export function createSlotsPanel(editor, hydra, runCode, mobilePosition = false,
             // Reload current bank
             loadAllSlotsForCurrentBank();
             updateBankDots();
+            notifyContentChange();
 
             // Execute the first slot that has code after import
             let firstSlotExecuted = false;

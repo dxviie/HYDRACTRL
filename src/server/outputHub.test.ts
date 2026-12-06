@@ -2,13 +2,16 @@ import { describe, expect, test } from "bun:test";
 import {
   type HubLink,
   MAX_AUDIO_INPUT_LENGTH,
+  MAX_BANK_SLOTS,
   MAX_ERROR_LENGTH,
   MAX_PENDING_RUNS,
   MAX_RUN_ID_LENGTH,
   MAX_SKETCH_LENGTH,
   MAX_TEMPO_BPM,
+  MAX_THUMBNAIL_LENGTH,
   NO_OUTPUT_MESSAGE,
   type OutgoingMessage,
+  type RemoteOutgoingMessage,
   createOutputHub,
   parseIncomingMessage,
 } from "./outputHub";
@@ -683,5 +686,537 @@ describe("createOutputHub with Ableton Link", () => {
     hub.message("c1", { ...LOCKED, initial: true });
     expect(calls).toEqual([]);
     expect(output.at(-1)).toEqual(LOCKED);
+  });
+});
+
+/** Registers a remote, as the remote-control port does, and returns what it received. */
+function joinRemote(hub: ReturnType<typeof createOutputHub>, id: string) {
+  const received: RemoteOutgoingMessage[] = [];
+  hub.connectRemote(id, (text) => received.push(JSON.parse(text)));
+  return received;
+}
+
+/** Registers a controller that carries out the remotes' commands. */
+function joinExecutor(
+  hub: ReturnType<typeof createOutputHub>,
+  id: string,
+  shows: { scene: number; slot: number; blank: boolean } = SHOWS,
+) {
+  const received = join(hub, id, "controller");
+  hub.message(id, { type: "remote-status", ...shows });
+  return received;
+}
+
+const SHOWS = { scene: 0, slot: 4, blank: false } as const;
+const NOT_READY: RemoteOutgoingMessage = {
+  type: "status",
+  ready: false,
+  scene: null,
+  slot: null,
+  blank: false,
+};
+const READY: RemoteOutgoingMessage = { type: "status", ready: true, ...SHOWS };
+const EMPTY_BANK: RemoteOutgoingMessage = { type: "bank", slots: [] };
+const THUMBNAIL = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+const BANK = [
+  { scene: 0, slot: 4, thumbnail: THUMBNAIL },
+  { scene: 1, slot: 0, thumbnail: null },
+];
+
+describe("parseIncomingMessage for remote control", () => {
+  test("parses what a controller shows", () => {
+    const status = { type: "remote-status", scene: 3, slot: 15, blank: true } as const;
+    expect(parseIncomingMessage({ ...status, ready: true, code: "osc()" })).toEqual(status);
+    expect(parseIncomingMessage(JSON.stringify(status))).toEqual(status);
+    expect(parseIncomingMessage({ ...status, scene: 4 })).toBe(null);
+    expect(parseIncomingMessage({ ...status, scene: -1 })).toBe(null);
+    expect(parseIncomingMessage({ ...status, slot: 16 })).toBe(null);
+    expect(parseIncomingMessage({ ...status, slot: 1.5 })).toBe(null);
+    expect(parseIncomingMessage({ ...status, slot: "1" })).toBe(null);
+    expect(parseIncomingMessage({ ...status, blank: "no" })).toBe(null);
+    expect(parseIncomingMessage({ type: "remote-status", scene: 0, slot: 0 })).toBe(null);
+  });
+
+  test("parses the bank: each slot once, by scene and then slot", () => {
+    expect(
+      parseIncomingMessage({
+        type: "remote-bank",
+        slots: [
+          { scene: 1, slot: 0, thumbnail: null, code: "osc().out()" },
+          { scene: 0, slot: 15, thumbnail: THUMBNAIL },
+          { scene: 0, slot: 4, thumbnail: THUMBNAIL },
+          // Again: the first one stays
+          { scene: 0, slot: 4, thumbnail: null },
+          { scene: 3, slot: 2 },
+        ],
+      }),
+    ).toEqual({
+      type: "remote-bank",
+      slots: [
+        { scene: 0, slot: 4, thumbnail: THUMBNAIL },
+        { scene: 0, slot: 15, thumbnail: THUMBNAIL },
+        { scene: 1, slot: 0, thumbnail: null },
+        { scene: 3, slot: 2, thumbnail: null },
+      ],
+    });
+    expect(parseIncomingMessage({ type: "remote-bank", slots: [] })).toEqual({
+      type: "remote-bank",
+      slots: [],
+    });
+    expect(parseIncomingMessage({ type: "remote-bank" })).toBe(null);
+    expect(parseIncomingMessage({ type: "remote-bank", slots: "all" })).toBe(null);
+    expect(parseIncomingMessage({ type: "remote-bank", slots: { scene: 0, slot: 0 } })).toBe(null);
+  });
+
+  test("leaves out of the bank what isn't a slot", () => {
+    expect(
+      parseIncomingMessage({
+        type: "remote-bank",
+        slots: [
+          null,
+          "0/4",
+          [0, 4],
+          { scene: 4, slot: 0 },
+          { scene: 0, slot: 16 },
+          { scene: 0.5, slot: 1 },
+          { slot: 1 },
+          { scene: 2, slot: 3, thumbnail: null },
+        ],
+      }),
+    ).toEqual({ type: "remote-bank", slots: [{ scene: 2, slot: 3, thumbnail: null }] });
+  });
+
+  test("keeps a thumbnail only when it is an image's data URL of a sane size", () => {
+    const thumbnailOf = (thumbnail: unknown) => {
+      const parsed = parseIncomingMessage({
+        type: "remote-bank",
+        slots: [{ scene: 0, slot: 0, thumbnail }],
+      });
+      return parsed?.type === "remote-bank" ? parsed.slots[0].thumbnail : undefined;
+    };
+    const longest = `data:image/png;base64,${"A".repeat(MAX_THUMBNAIL_LENGTH - 22)}`;
+    expect(longest.length).toBe(MAX_THUMBNAIL_LENGTH);
+    expect(thumbnailOf(THUMBNAIL)).toBe(THUMBNAIL);
+    expect(thumbnailOf(longest)).toBe(longest);
+    expect(thumbnailOf(`${longest}A`)).toBe(null);
+    expect(thumbnailOf("https://example.com/slot.jpg")).toBe(null);
+    expect(thumbnailOf("javascript:alert(1)")).toBe(null);
+    expect(thumbnailOf("data:text/html,<script>alert(1)</script>")).toBe(null);
+    expect(thumbnailOf(" data:image/png;base64,AAAA")).toBe(null);
+    expect(thumbnailOf(42)).toBe(null);
+    expect(thumbnailOf(undefined)).toBe(null);
+  });
+
+  test("takes no more slots than the interface has", () => {
+    expect(MAX_BANK_SLOTS).toBe(64);
+    const every = Array.from({ length: 200 }, (_, index) => ({
+      scene: Math.floor(index / 16) % 4,
+      slot: index % 16,
+      thumbnail: null,
+    }));
+    const parsed = parseIncomingMessage({ type: "remote-bank", slots: every });
+    expect(parsed?.type === "remote-bank" && parsed.slots).toHaveLength(64);
+    // Only the first 64 entries are looked at
+    const late = [
+      ...Array.from({ length: 64 }, () => ({ scene: 0, slot: 0 })),
+      { scene: 1, slot: 1 },
+    ];
+    expect(parseIncomingMessage({ type: "remote-bank", slots: late })).toEqual({
+      type: "remote-bank",
+      slots: [{ scene: 0, slot: 0, thumbnail: null }],
+    });
+  });
+
+  test("never takes a command for a controller from a client", () => {
+    expect(parseIncomingMessage({ type: "remote", command: { type: "blank" } })).toBe(null);
+    expect(parseIncomingMessage({ type: "status", ready: true, scene: 0, slot: 0 })).toBe(null);
+    expect(parseIncomingMessage({ type: "bank", slots: [] })).toBe(null);
+    expect(parseIncomingMessage({ type: "hello", role: "remote" })).toBe(null);
+  });
+});
+
+describe("createOutputHub with remotes", () => {
+  test("tells a remote it isn't ready while no controller takes commands", () => {
+    const hub = createOutputHub();
+    expect(joinRemote(hub, "r1")).toEqual([NOT_READY, EMPTY_BANK]);
+    expect(hub.remoteCount()).toBe(1);
+
+    // A controller that hasn't said what it shows doesn't take commands
+    join(hub, "c1", "controller");
+    expect(joinRemote(hub, "r2")).toEqual([NOT_READY, EMPTY_BANK]);
+    expect(hub.remoteCommand({ type: "blank" })).toBe(false);
+    expect(hub.remoteMessage("r1", { type: "blank" })).toBe(false);
+  });
+
+  test("tells a remote the status, the bank and the tempo as it connects, in that order", () => {
+    const hub = createOutputHub();
+    joinExecutor(hub, "c1");
+    hub.message("c1", { type: "remote-bank", slots: BANK });
+    hub.message("c1", { type: "tempo", locked: true, bpm: 128, anchor: 1000.5, initial: true });
+
+    expect(joinRemote(hub, "r1")).toEqual([
+      READY,
+      { type: "bank", slots: BANK },
+      { type: "tempo", bpm: 128, locked: true, anchor: 1000.5 },
+    ]);
+  });
+
+  test("sends a remote's command to the controller, and to nobody else", () => {
+    const hub = createOutputHub();
+    const controller = joinExecutor(hub, "c1");
+    const output = join(hub, "o1", "output");
+    const primary = joinPrimary(hub, "p1");
+    const remote = joinRemote(hub, "r1");
+    const other = joinRemote(hub, "r2");
+    const before = [output.length, primary.length, remote.length, other.length];
+
+    expect(hub.remoteMessage("r1", '{"type":"slot","scene":1,"slot":5}')).toBe(true);
+    expect(controller.at(-1)).toEqual({
+      type: "remote",
+      command: { type: "slot", scene: 1, slot: 5 },
+    });
+    expect(hub.remoteMessage("r1", { type: "xy", x: 2, y: 0.5 })).toBe(true);
+    expect(controller.at(-1)).toEqual({ type: "remote", command: { type: "xy", x: 1, y: 0.5 } });
+    expect([output.length, primary.length, remote.length, other.length]).toEqual(before);
+  });
+
+  test("takes an OSC command, which comes from no client", () => {
+    const hub = createOutputHub();
+    const controller = joinExecutor(hub, "c1");
+    expect(hub.remoteCommand({ type: "tempo", bpm: 128 })).toBe(true);
+    expect(controller.at(-1)).toEqual({ type: "remote", command: { type: "tempo", bpm: 128 } });
+  });
+
+  test("drops commands while no controller takes them", () => {
+    const hub = createOutputHub();
+    joinRemote(hub, "r1");
+    const quiet = join(hub, "c1", "controller");
+    const count = quiet.length;
+    expect(hub.remoteMessage("r1", { type: "blank" })).toBe(false);
+    expect(hub.remoteCommand({ type: "blank" })).toBe(false);
+    expect(quiet).toHaveLength(count);
+
+    // Not kept for later either
+    hub.message("c1", { type: "remote-status", ...SHOWS });
+    expect(quiet.filter((m) => m.type === "remote")).toHaveLength(0);
+  });
+
+  test("drops what isn't a command, and never passes code on", () => {
+    const hub = createOutputHub();
+    const controller = joinExecutor(hub, "c1");
+    const output = join(hub, "o1", "output");
+    const primary = joinPrimary(hub, "p1");
+    joinRemote(hub, "r1");
+    const before = [controller.length, output.length, primary.length];
+
+    expect(hub.remoteMessage("r1", SKETCH)).toBe(false);
+    expect(hub.remoteMessage("r1", { type: "state", nanoX: 0.5 })).toBe(false);
+    expect(hub.remoteMessage("r1", { type: "editor", code: "osc()" })).toBe(false);
+    expect(hub.remoteMessage("r1", { type: "remote-status", ...SHOWS })).toBe(false);
+    expect(hub.remoteMessage("r1", { type: "slot", slot: 16 })).toBe(false);
+    expect(hub.remoteMessage("r1", "not json")).toBe(false);
+    expect(hub.remoteMessage("r1", new Uint8Array([1, 2, 3]))).toBe(false);
+    expect([controller.length, output.length, primary.length]).toEqual(before);
+    expect(hub.getLastSketch()).toBe(null);
+    expect(hub.getLastState()).toBe(null);
+
+    // "run" runs the editor's code again; the code a remote adds goes nowhere
+    expect(hub.remoteMessage("r1", RUN)).toBe(true);
+    expect(controller.at(-1)).toEqual({ type: "remote", command: { type: "run" } });
+    expect(primary.filter((m) => m.type === "run")).toHaveLength(0);
+    expect(output.length).toBe(before[1]);
+    expect(hub.pendingRunCount()).toBe(0);
+  });
+
+  test("a remote stays a remote: it can't say hello or speak as a controller", () => {
+    const hub = createOutputHub();
+    const output = join(hub, "o1", "output");
+    const remote = joinRemote(hub, "r1");
+    const count = output.length;
+
+    expect(hub.message("r1", { type: "hello", role: "controller" })).toBe(false);
+    expect(hub.message("r1", { type: "hello", role: "output", primary: true })).toBe(false);
+    expect(hub.message("r1", SKETCH)).toBe(false);
+    expect(hub.message("r1", { type: "remote-status", ...SHOWS })).toBe(false);
+    expect(hub.remoteMessage("r1", { type: "hello", role: "controller" })).toBe(false);
+    expect(hub.controllerCount()).toBe(0);
+    expect(hub.outputCount()).toBe(1);
+    expect(hub.primaryCount()).toBe(0);
+    expect(output).toHaveLength(count);
+    expect(remote).toEqual([NOT_READY, EMPTY_BANK]);
+  });
+
+  test("only remotes send commands", () => {
+    const hub = createOutputHub();
+    const controller = joinExecutor(hub, "c1");
+    join(hub, "c2", "controller");
+    join(hub, "o1", "output");
+    join(hub, "anon");
+    const count = controller.length;
+
+    for (const id of ["c1", "c2", "o1", "anon", "ghost"]) {
+      expect(hub.remoteMessage(id, { type: "blank" })).toBe(false);
+      // Nor by wrapping one up the way the hub does
+      expect(hub.message(id, { type: "remote", command: { type: "blank" } })).toBe(false);
+    }
+    expect(controller).toHaveLength(count);
+  });
+
+  test("only controllers say what they show", () => {
+    const hub = createOutputHub();
+    join(hub, "o1", "output");
+    join(hub, "anon");
+    const remote = joinRemote(hub, "r1");
+    for (const id of ["o1", "anon", "ghost"]) {
+      expect(hub.message(id, { type: "remote-status", ...SHOWS })).toBe(false);
+      expect(hub.message(id, { type: "remote-bank", slots: BANK })).toBe(false);
+    }
+    expect(remote).toEqual([NOT_READY, EMPTY_BANK]);
+  });
+
+  test("never sends a remote anything but the status, the bank and the tempo", () => {
+    const { link } = fakeLink();
+    const hub = createOutputHub({ link });
+    const remote = joinRemote(hub, "r1");
+    joinExecutor(hub, "c1");
+    join(hub, "o1", "output");
+    joinPrimary(hub, "p1");
+
+    hub.message("c1", SKETCH);
+    hub.message("c1", RUN);
+    hub.message("p1", { type: "result", id: "run-1", success: true });
+    hub.message("c1", { type: "state", nanoX: 0.2, nanoY: 0.9 });
+    hub.message("c1", { type: "overlay", visible: true });
+    hub.message("c1", { type: "editor", tab: "main", code: "osc(7).out()" });
+    hub.message("c1", { type: "slots", scene: 0, slot: 2, scenes: [true], slots: [true] });
+    hub.message("c1", { type: "flash" });
+    hub.message("c1", { type: "audio", deviceId: "9f2c", label: "USB Interface" });
+    hub.message("o1", { type: "error", message: "osc is not defined" });
+    hub.message("c1", { type: "link", enabled: true });
+    hub.linkStatus();
+    hub.disconnect("p1");
+    hub.remoteMessage("r1", { type: "blank" });
+
+    expect(remote).toEqual([NOT_READY, EMPTY_BANK, READY]);
+    hub.message("c1", { type: "link", enabled: false });
+    hub.message("c1", { type: "tempo", locked: false, bpm: 97, anchor: 3 });
+    expect(remote.slice(3)).toEqual([{ type: "tempo", bpm: 97, locked: false, anchor: 3 }]);
+  });
+
+  test("tells remotes what the controller shows, each time it changes and only then", () => {
+    const hub = createOutputHub();
+    const remote = joinRemote(hub, "r1");
+    const other = joinRemote(hub, "r2");
+    join(hub, "c1", "controller");
+    expect(remote).toHaveLength(2);
+
+    expect(hub.message("c1", { type: "remote-status", ...SHOWS })).toBe(true);
+    expect(remote.slice(2)).toEqual([READY]);
+
+    // The same again: nothing to tell
+    hub.message("c1", { type: "remote-status", ...SHOWS });
+    expect(remote).toHaveLength(3);
+
+    hub.message("c1", { type: "remote-status", scene: 2, slot: 0, blank: false });
+    hub.message("c1", { type: "remote-status", scene: 2, slot: 0, blank: true });
+    expect(remote.slice(3)).toEqual([
+      { type: "status", ready: true, scene: 2, slot: 0, blank: false },
+      { type: "status", ready: true, scene: 2, slot: 0, blank: true },
+    ]);
+    expect(other).toEqual(remote);
+  });
+
+  test("tells remotes the bank, each time it changes and only then", () => {
+    const hub = createOutputHub();
+    const remote = joinRemote(hub, "r1");
+    joinExecutor(hub, "c1");
+    remote.length = 0;
+
+    expect(hub.message("c1", { type: "remote-bank", slots: BANK })).toBe(true);
+    expect(remote).toEqual([{ type: "bank", slots: BANK }]);
+
+    // The same slots, in another order and with one twice: the same bank
+    hub.message("c1", { type: "remote-bank", slots: [BANK[1], BANK[0], BANK[0]] });
+    expect(remote).toHaveLength(1);
+
+    const changed = [{ ...BANK[0], thumbnail: null }, BANK[1]];
+    hub.message("c1", { type: "remote-bank", slots: changed });
+    hub.message("c1", { type: "remote-bank", slots: [] });
+    expect(remote.slice(1)).toEqual([
+      { type: "bank", slots: changed },
+      { type: "bank", slots: [] },
+    ]);
+    // The status didn't change with it
+    expect(remote.filter((m) => m.type === "status")).toHaveLength(0);
+  });
+
+  test("keeps a bank that comes before the status for when the status comes", () => {
+    const hub = createOutputHub();
+    const remote = joinRemote(hub, "r1");
+    join(hub, "c1", "controller");
+    expect(hub.message("c1", { type: "remote-bank", slots: BANK })).toBe(true);
+    expect(remote).toEqual([NOT_READY, EMPTY_BANK]);
+
+    hub.message("c1", { type: "remote-status", ...SHOWS });
+    expect(remote.slice(2)).toEqual([READY, { type: "bank", slots: BANK }]);
+  });
+
+  test("sends commands to the controller that connected first, of those that take them", () => {
+    const hub = createOutputHub();
+    const first = join(hub, "c1", "controller");
+    const second = join(hub, "c2", "controller");
+    const third = join(hub, "c3", "controller");
+    const remote = joinRemote(hub, "r1");
+    const commandsOf = (received: OutgoingMessage[]) => received.filter((m) => m.type === "remote");
+
+    hub.message("c3", { type: "remote-status", scene: 3, slot: 3, blank: false });
+    hub.message("c2", { type: "remote-status", scene: 2, slot: 2, blank: false });
+    hub.remoteMessage("r1", { type: "blank" });
+    expect([first, second, third].map((r) => commandsOf(r).length)).toEqual([0, 1, 0]);
+
+    // The one that connected before them says it takes commands too
+    hub.message("c1", { type: "remote-status", scene: 1, slot: 1, blank: false });
+    hub.remoteMessage("r1", { type: "run" });
+    expect([first, second, third].map((r) => commandsOf(r).length)).toEqual([1, 1, 0]);
+
+    expect(remote.filter((m) => m.type === "status").map((m) => m.scene)).toEqual([null, 3, 2, 1]);
+  });
+
+  test("moves on to the next controller when the one that took commands leaves", () => {
+    const hub = createOutputHub();
+    joinExecutor(hub, "c1");
+    hub.message("c1", { type: "remote-bank", slots: BANK });
+    const second = joinExecutor(hub, "c2", { scene: 1, slot: 7, blank: true });
+    const otherBank = [{ scene: 1, slot: 7, thumbnail: null }];
+    hub.message("c2", { type: "remote-bank", slots: otherBank });
+    const remote = joinRemote(hub, "r1");
+    expect(remote).toEqual([READY, { type: "bank", slots: BANK }]);
+
+    hub.disconnect("c1");
+    expect(remote.slice(2)).toEqual([
+      { type: "status", ready: true, scene: 1, slot: 7, blank: true },
+      { type: "bank", slots: otherBank },
+    ]);
+    expect(hub.remoteMessage("r1", { type: "tap" })).toBe(true);
+    expect(second.at(-1)).toEqual({ type: "remote", command: { type: "tap" } });
+
+    hub.disconnect("c2");
+    expect(remote.slice(4)).toEqual([NOT_READY, EMPTY_BANK]);
+    expect(hub.remoteMessage("r1", { type: "tap" })).toBe(false);
+  });
+
+  test("tells remotes nothing when a controller that didn't take commands comes or goes", () => {
+    const hub = createOutputHub();
+    joinExecutor(hub, "c1");
+    const remote = joinRemote(hub, "r1");
+    joinExecutor(hub, "c2", { scene: 3, slot: 3, blank: true });
+    hub.message("c2", { type: "remote-bank", slots: BANK });
+    join(hub, "c3", "controller");
+    join(hub, "o1", "output");
+    hub.disconnect("c2");
+    hub.disconnect("c3");
+    hub.disconnect("o1");
+    expect(remote).toEqual([READY, EMPTY_BANK]);
+  });
+
+  test("forgets what a controller showed when it says hello again", () => {
+    const hub = createOutputHub();
+    joinExecutor(hub, "c1");
+    hub.message("c1", { type: "remote-bank", slots: BANK });
+    const remote = joinRemote(hub, "r1");
+    remote.length = 0;
+
+    hub.message("c1", { type: "hello", role: "output" });
+    expect(remote).toEqual([NOT_READY, EMPTY_BANK]);
+    expect(hub.remoteCommand({ type: "blank" })).toBe(false);
+
+    hub.message("c1", { type: "hello", role: "controller" });
+    expect(hub.remoteCommand({ type: "blank" })).toBe(false);
+    hub.message("c1", { type: "remote-status", ...SHOWS });
+    expect(remote.slice(2)).toEqual([READY]);
+    expect(hub.remoteCommand({ type: "blank" })).toBe(true);
+  });
+
+  test("tells remotes the tempo, whichever controller it is from, when it changes", () => {
+    const hub = createOutputHub();
+    const remote = joinRemote(hub, "r1");
+    join(hub, "c1", "controller");
+    joinExecutor(hub, "c2");
+    remote.length = 0;
+
+    // Not from the controller that takes the commands: the tempo is the hub's
+    hub.message("c1", { type: "tempo", locked: true, bpm: 124, anchor: 1000 });
+    hub.message("c1", { type: "tempo", locked: true, bpm: 124, anchor: 1000 });
+    hub.message("c2", { type: "tempo", locked: false, bpm: 124, anchor: 1000 });
+    expect(remote).toEqual([
+      { type: "tempo", bpm: 124, locked: true, anchor: 1000 },
+      { type: "tempo", bpm: 124, locked: false, anchor: 1000 },
+    ]);
+    expect(joinRemote(hub, "r2").at(-1)).toEqual(remote[1]);
+  });
+
+  test("tells remotes Link's tempo while Link is on", () => {
+    const { link, setTempo } = fakeLink();
+    const hub = createOutputHub({ link });
+    const remote = joinRemote(hub, "r1");
+    join(hub, "c1", "controller");
+    hub.message("c1", { type: "link", enabled: true });
+    setTempo({ bpm: 132.9999468, anchor: 2000.5 });
+    hub.linkTempo({ bpm: 132.9999468, anchor: 2000.5 });
+    const fromLink = { type: "tempo", bpm: 132.9999468, locked: true, anchor: 2000.5 } as const;
+    expect(remote.slice(2)).toEqual([fromLink]);
+
+    // Link says the same again, and a controller connects with its own: no news
+    hub.linkTempo({ bpm: 132.9999468, anchor: 2000.5 });
+    hub.message("c1", { type: "tempo", locked: true, bpm: 90, anchor: 7, initial: true });
+    expect(remote).toHaveLength(3);
+
+    // A controller changes it: the remotes hear Link's answer
+    hub.message("c1", { type: "tempo", locked: true, bpm: 75, anchor: 1 });
+    expect(remote.slice(3)).toEqual([{ type: "tempo", bpm: 75, locked: true, anchor: 5000 }]);
+    expect(joinRemote(hub, "r2")).toEqual([NOT_READY, EMPTY_BANK, remote[3]]);
+  });
+
+  test("forgets a remote that leaves", () => {
+    const logs: string[] = [];
+    const hub = createOutputHub({ log: (line) => logs.push(line) });
+    joinExecutor(hub, "c1");
+    const gone = joinRemote(hub, "r1");
+    const stays = joinRemote(hub, "r2");
+    hub.disconnect("r1");
+    expect(hub.remoteCount()).toBe(1);
+    expect(hub.remoteMessage("r1", { type: "blank" })).toBe(false);
+
+    hub.message("c1", { type: "remote-status", scene: 1, slot: 1, blank: false });
+    expect(gone).toHaveLength(2);
+    expect(stays).toHaveLength(3);
+    hub.disconnect("r1");
+    hub.disconnect("r2");
+    expect(hub.remoteCount()).toBe(0);
+    expect(hub.controllerCount()).toBe(1);
+    expect(logs.filter((line) => line.includes("remote r1"))).toHaveLength(2);
+  });
+
+  test("a failing send to a remote does not break the others", () => {
+    const logs: string[] = [];
+    const hub = createOutputHub({ log: (line) => logs.push(line) });
+    hub.connectRemote("broken", () => {
+      throw new Error("socket closed");
+    });
+    const healthy = joinRemote(hub, "r2");
+    const controller = joinExecutor(hub, "c1");
+    expect(healthy.at(-1)).toEqual(READY);
+    expect(hub.remoteMessage("broken", { type: "blank" })).toBe(true);
+    expect(controller.at(-1)).toEqual({ type: "remote", command: { type: "blank" } });
+    expect(logs.some((line) => line.includes("broken"))).toBe(true);
+  });
+
+  test("doesn't count remotes as outputs, or tell controllers about them", () => {
+    const hub = createOutputHub();
+    const controller = join(hub, "c1", "controller");
+    joinRemote(hub, "r1");
+    hub.disconnect("r1");
+    expect(controller).toEqual([{ type: "outputs", count: 0, primaries: 0 }, NO_LINK_STATUS]);
+    expect(hub.outputCount()).toBe(0);
   });
 });

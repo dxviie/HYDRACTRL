@@ -31,6 +31,7 @@ import { createInfoPanelPlugin } from "./plugins/InfoPanelPlugin.js";
 import { createMidiUiPlugin } from "./plugins/MidiUiPlugin.js";
 import { createMobileUiPlugin } from "./plugins/MobileUiPlugin.js";
 import { createOutputSyncPlugin } from "./plugins/OutputSyncPlugin.js";
+import { createRemoteControlPlugin } from "./plugins/RemoteControlPlugin.js";
 import { createSlotAdvancePlugin } from "./plugins/SlotAdvancePlugin.js";
 import { createTempoPlugin } from "./plugins/TempoPlugin.js";
 import { createUrlSharePlugin, readSketchFromHash } from "./plugins/UrlSharePlugin.js";
@@ -319,14 +320,18 @@ function showErrorNotification(errorMessage) {
   }, 10000);
 }
 
-// Run hydra code with setup support
-async function runCode(editor, hydra) {
+// Run hydra code with setup support: the editor's, or the sketch `given`
+// ({ setup, main }) in its place, which leaves the editor as it is
+async function runCode(editor, hydra, given = null) {
   try {
     // Get code from editor - check if it has tab support
     let setupCode = "";
     let mainCode;
 
-    if (editor._editor && editor._editor.getAllCode) {
+    if (given) {
+      setupCode = typeof given.setup === "string" ? given.setup : "";
+      mainCode = typeof given.main === "string" ? given.main : "";
+    } else if (editor._editor && editor._editor.getAllCode) {
       // Editor has tab support, get both setup and main code
       const allCode = editor._editor.getAllCode();
       setupCode = allCode.setup.trim();
@@ -537,15 +542,16 @@ async function importDefaultScenesIfEmpty() {
   return hasSavedScenes;
 }
 
-// Run Hydra code on both main and breakout windows
-async function runCodeOnAllInstances(editor, mainHydra) {
+// Run Hydra code on both main and breakout windows: the editor's, or the
+// sketch `given` in its place (see runCode)
+async function runCodeOnAllInstances(editor, mainHydra, given = null) {
   // Run on main Hydra instance
-  const success = await runCode(editor, mainHydra);
+  const success = await runCode(editor, mainHydra, given);
 
   // If breakout window is active, run the same code there
   if (window.breakoutHydra && window.breakoutWindow && !window.breakoutWindow.closed) {
     try {
-      await runCode(editor, window.breakoutHydra);
+      await runCode(editor, window.breakoutHydra, given);
     } catch (error) {
       console.error("Error running Hydra code in breakout window:", error);
     }
@@ -842,6 +848,8 @@ async function init() {
       keepEditorContent: urlSketch !== null,
       // For the code overlay's scenes and slots indicator
       onChange: (state) => events.emit("slots:changed", state),
+      // For remote control, which tells other programs what the slots hold
+      onContentChange: () => events.emit("slots:content"),
     });
 
     if (!isMobile) {
@@ -898,6 +906,10 @@ async function init() {
       // Run the current code on one specific hydra instance (e.g. a breakout
       // window's), without touching the main instance
       runCodeOn: (instance) => runCode(editor, instance),
+      // Run a sketch, { setup, main }, on the main and breakout instances as
+      // the editor's code runs, without touching the editor; resolves to
+      // whether it worked
+      runSketch: (sketch) => runCodeOnAllInstances(editor, hydra, sketch || {}),
       // The main instance's animation loop: stop() and start()
       renderLoop,
       // Run the main instance's sketches elsewhere: runner(sketch) resolves to
@@ -926,6 +938,8 @@ async function init() {
         doc: docPanel,
         xyPad: window.xyPadPanel,
       }),
+      // The API another plugin's setup returned, by the plugin's id, or null
+      getPluginApi: (id) => pluginHost.getApi(id),
     };
     const pluginHost = createPluginHost(pluginContext);
     pluginHost.register(createUrlSharePlugin());
@@ -939,6 +953,8 @@ async function init() {
     pluginHost.register(createOutputSyncPlugin());
     // After output sync, which hears the tempo it starts with
     pluginHost.register(createTempoPlugin());
+    // After output sync, which hears what this interface shows from the start
+    pluginHost.register(createRemoteControlPlugin());
     pluginHost.register(createDesktopOutputPlugin());
     pluginHost.register(createDesktopMirrorPlugin());
     pluginHost.register(createDesktopMediaPlugin());

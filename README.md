@@ -40,6 +40,7 @@ for how it works and how to build it.
 - **Breakout view** — send visuals to a second window at a precise size for projections or recordings ([OBS](https://obsproject.com/) and [NDI](https://ndi.video/) work great)
 - **Desktop app with Syphon/Spout output** — share your visuals with Resolume, MadMapper, VDMX, TouchDesigner or OBS as a GPU texture, plus a chrome-less `/output` page for OBS and TouchDesigner browser sources (see below)
 - **Your own images and videos** — drop them on the editor in the desktop app, which copies them into its media folder and writes the line that loads them (see below)
+- **Remote control over OSC** — other programs choose slots and scenes, blank the output, move the XY pad and set the tempo, over OSC or a WebSocket, and can't send code; [oscseq](https://github.com/dxviie/OSCTRL) sequences your slots this way, next to Resolume's clips (see below)
 - **Import/export banks** — save and share entire scene banks as JSON
 - **Share sketches as URLs** — `Alt/⌥ + U` copies a link with your sketch encoded in it
 - **Plugin system** — new features are isolated plugins; write your own (see below)
@@ -201,6 +202,27 @@ Anything that can render a web page can be an output:
 The page also runs a `#sketch=` share link on load, so it works on its own or
 on a static host. The socket is open to anyone who can reach the server, like
 the rest of the app, so keep it on a trusted network during shows.
+
+## Remote control (OSC, oscseq)
+
+Other programs can play HYDRACTRL: choose a slot or a scene, blank the
+output, run the code again, move the XY pad and set or tap the tempo. They
+can't send code. There are two ways in, on one port:
+
+- **OSC over UDP**, for TouchOSC, Max for Live, TidalCycles, QLab and the
+  like: `/hydractrl/slot 1 5` shows slot 5 of scene 1, `/hydractrl/xy 0.25 0.75`
+  moves the XY pad, `/hydractrl/tempo/tap` taps the tempo.
+- **A WebSocket** that also says which slots hold a sketch, with their
+  thumbnails, which one is active and the tempo.
+  [oscseq](https://github.com/dxviie/OSCTRL) uses it to show your slots as a
+  row beside Resolume's layers and to sequence them on the same transport.
+
+It is off until the server is given a port: start it with
+`HYDRACTRL_REMOTE_PORT=3010`, and add `HYDRACTRL_REMOTE_HOST=0.0.0.0` to let
+other devices on the network in (it listens on this computer only otherwise).
+The port is separate from the interface's and takes nothing but these
+commands. **[docs/REMOTE.md](./docs/REMOTE.md)** lists every command and
+message.
 
 ## Plugins
 
