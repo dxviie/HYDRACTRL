@@ -18,9 +18,15 @@ it only ever takes the commands on this page.
 ## Switching it on
 
 Remote control is off until the server is given a port: start it with
-`HYDRACTRL_REMOTE_PORT=3010`. It listens on this computer only unless
-`HYDRACTRL_REMOTE_HOST=0.0.0.0` is set too, which lets other devices on the
-network in (an iPad running oscseq, TouchOSC on a phone).
+`HYDRACTRL_REMOTE_PORT=3010` (any port from 1024 to 65535). It listens on
+this computer only unless `HYDRACTRL_REMOTE_HOST=0.0.0.0` is set too, which
+lets other devices on the network in (an iPad running oscseq, TouchOSC on a
+phone).
+
+There is no password. Whatever can reach the port can send these commands
+and read what the WebSocket says, and on this computer that includes a web
+page open in a browser. None of it is code, and the worst a stranger can do
+is change what plays; still, leave remote control off when nothing uses it.
 
 `/api/capabilities` on the interface's port says what is listening:
 
@@ -56,7 +62,9 @@ addresses and arguments, as the interface shows them.
 
 A slot that holds no sketch becomes the active one and leaves the running
 sketch as it is. A blanked output shows transparent black; the editor keeps
-its code. Anything malformed or out of range is ignored.
+its code, and so does the code overlay where it is on, marked as edited
+since nothing of it runs. XY values beyond 0 and 1 stop at 0 and 1. Anything
+else that is malformed or out of range is ignored.
 
 ### OSC details
 
@@ -64,10 +72,10 @@ its code. Anything malformed or out of range is ignored.
 - Bundles are taken apart and their messages carried out at once; time tags
   are not waited for.
 - A control that sends a fixed address works too: `/hydractrl/slot/1/5`,
-  `/hydractrl/scene/2`. For these and for `/hydractrl/blank`,
-  `/hydractrl/run` and `/hydractrl/tempo/tap`, a single argument of `0` is
-  ignored, so a button that sends 1 when pressed and 0 when released acts
-  once.
+  `/hydractrl/slot/5` (in the active scene), `/hydractrl/scene/2`. For these
+  and for `/hydractrl/blank`, `/hydractrl/run` and `/hydractrl/tempo/tap`, a
+  single argument of `0` is ignored, so a button that sends 1 when pressed
+  and 0 when released acts once.
 - HYDRACTRL only listens; it sends no OSC.
 
 ## What the WebSocket sends
@@ -78,7 +86,9 @@ finding out what is there.
 
 Every message is a JSON text frame. On connecting a client gets `hello`,
 `status`, `bank` and, once HYDRACTRL has one, `tempo`; after that each is sent
-again when it changes.
+again when it changes. A client that sends a frame longer than 1024 bytes is
+disconnected, and so is every client when remote control moves to another
+port or is switched off.
 
 ```json
 { "type": "hello", "name": "hydractrl", "version": "1.3.0", "protocol": 1 }
