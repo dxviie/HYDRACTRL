@@ -170,10 +170,11 @@ control**:
 - **Let other programs control HYDRACTRL** opens the port.
 - **Port** is one number for both ways in, the WebSocket (TCP) and OSC (UDP):
   3010 unless you choose another. It is not the port the interface uses.
-- **Allow other devices on this network** is for oscseq on an iPad or OSC
-  from another computer. Without it only programs on this computer can
-  connect. With it, the settings window shows the address to enter on the
-  other device. Windows may ask to let `hydractrl.exe` through the firewall;
+- **Allow other devices on this network** is for oscseq's server or OSC
+  from another computer, or TouchOSC on a phone. Without it only programs on
+  this computer can connect, which is enough for oscseq when its server runs
+  here too: its iPads talk to that server, not to HYDRACTRL. With it, the
+  settings window shows the address to enter on the other device. Windows may ask to let `hydractrl.exe` through the firewall;
   allow it on private networks.
 
 Changes apply straight away, without a restart. The line under the switches
