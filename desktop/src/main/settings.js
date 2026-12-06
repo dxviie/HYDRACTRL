@@ -78,6 +78,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
     port: 3000,
     allowNetwork: false,
   }),
+  // Other programs choosing slots and scenes, blanking the output and setting
+  // the tempo, over OSC (UDP) or a WebSocket (TCP) on one port of its own; see
+  // docs/REMOTE.md. Off until switched on, and then for this computer only
+  // unless the network is allowed too
+  remote: Object.freeze({
+    enabled: false,
+    port: 3010,
+    allowNetwork: false,
+  }),
   media: Object.freeze({
     // Where dropped images and videos go; empty means the app's own folder
     folder: "",
@@ -170,6 +179,7 @@ export function validateSettings(input, base = DEFAULT_SETTINGS) {
   const raw = input && typeof input === "object" ? input : {};
   const output = raw.output && typeof raw.output === "object" ? raw.output : {};
   const server = raw.server && typeof raw.server === "object" ? raw.server : {};
+  const remote = raw.remote && typeof raw.remote === "object" ? raw.remote : {};
   const media = raw.media && typeof raw.media === "object" ? raw.media : {};
   const codeOverlay = raw.codeOverlay && typeof raw.codeOverlay === "object" ? raw.codeOverlay : {};
   const outputWindow =
@@ -196,6 +206,11 @@ export function validateSettings(input, base = DEFAULT_SETTINGS) {
     server: {
       port: clampInt(server.port, LIMITS.minPort, LIMITS.maxPort, base.server.port),
       allowNetwork: toBool(server.allowNetwork, base.server.allowNetwork),
+    },
+    remote: {
+      enabled: toBool(remote.enabled, base.remote.enabled),
+      port: clampInt(remote.port, LIMITS.minPort, LIMITS.maxPort, base.remote.port),
+      allowNetwork: toBool(remote.allowNetwork, base.remote.allowNetwork),
     },
     media: {
       folder: toFolder(media.folder, base.media.folder),

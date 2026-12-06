@@ -106,6 +106,35 @@ describe("validateSettings", () => {
     expect(changedKeys(validateSettings({}), custom)).toEqual(["media.folder"]);
   });
 
+  test("remote control is off until asked for, on a port within the limits", () => {
+    expect(validateSettings({}).remote).toEqual({
+      enabled: false,
+      port: 3010,
+      allowNetwork: false,
+    });
+    const custom = validateSettings({
+      remote: { enabled: true, port: "9000", allowNetwork: "true", host: "0.0.0.0" },
+    });
+    expect(custom.remote).toEqual({ enabled: true, port: 9000, allowNetwork: true });
+    expect(validateSettings({ remote: { port: 80 } }).remote.port).toBe(LIMITS.minPort);
+    expect(validateSettings({ remote: { port: 70000 } }).remote.port).toBe(LIMITS.maxPort);
+    const garbage = validateSettings(
+      { remote: { enabled: "yes", port: "osc", allowNetwork: 1 } },
+      custom,
+    );
+    expect(garbage.remote).toEqual(custom.remote);
+    expect(validateSettings({ remote: "on" }, custom).remote).toEqual(custom.remote);
+    expect(validateSettings({ remote: { port: 3011 } }, custom).remote).toEqual({
+      ...custom.remote,
+      port: 3011,
+    });
+    expect(changedKeys(validateSettings({}), custom)).toEqual([
+      "remote.enabled",
+      "remote.port",
+      "remote.allowNetwork",
+    ]);
+  });
+
   test("keeps the code overlay to known blend modes and an opacity from 0 to 1", () => {
     const custom = validateSettings({
       codeOverlay: { visible: true, slots: false, blendMode: "difference", opacity: 0.456 },

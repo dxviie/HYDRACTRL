@@ -5,12 +5,14 @@
  * manager, the server manager (attach or spawn the HYDRACTRL server), the
  * output manager (Syphon/Spout texture sharing), the output window (its
  * frames on a display of their own), the media library (images and videos
- * dropped on the editor), the menu and the IPC surface for the windows. All
- * state changes fan out through `broadcast()`.
+ * dropped on the editor), remote control (the server's port for OSC and
+ * oscseq), the menu and the IPC surface for the windows. All state changes
+ * fan out through `broadcast()`.
  */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import net from "node:net";
+import { networkInterfaces } from "node:os";
 import {
   BrowserWindow,
   Menu,
@@ -41,6 +43,7 @@ import { MAX_IMPORT_FILES, createMediaLibrary } from "./media.js";
 import { buildMenuTemplate } from "./menu.js";
 import { createOutputManager } from "./output.js";
 import { createOutputWindow } from "./outputWindow.js";
+import { createRemoteControl, remoteEnv } from "./remote.js";
 import { createSecurityPolicy, isAllowedExternalUrl } from "./security.js";
 import { createServerManager } from "./server.js";
 import { FRAME_RATES, RESOLUTION_PRESETS, createSettingsStore } from "./settings.js";
@@ -109,6 +112,18 @@ function main() {
   // whenever its page goes away, until the new page asks again.
   let mirrorRequested = false;
 
+  // Other programs control HYDRACTRL through a port of the server's, which
+  // follows the settings while the server is ours (docs/REMOTE.md)
+  const remoteControl = createRemoteControl({
+    getSettings: () => settingsStore.get().remote,
+    getServer: () => serverManager?.getState() ?? null,
+    send: (message) => serverManager?.send(message) ?? false,
+    fetch: globalThis.fetch,
+    networkInterfaces,
+    onChange: () => broadcast(),
+    log,
+  });
+
   const security = createSecurityPolicy({
     getServerUrl: () => serverManager?.getState().url ?? null,
     shell,
@@ -154,6 +169,9 @@ function main() {
         ? outputWindow.getStatus()
         : { open: false, mode: "off", display: null, missing: false },
       media: getMediaState(),
+      // The remote-control port: its settings, what the server says it does
+      // and the addresses other devices reach this computer at
+      remote: remoteControl.getState(),
       presets: RESOLUTION_PRESETS,
       frameRates: FRAME_RATES,
     };
@@ -195,6 +213,9 @@ function main() {
       if (changed.includes("media.folder")) {
         serverManager?.send({ type: "media-folder", path: mediaFolder() });
       }
+      // The remote-control port opens, moves or closes at once as well; what
+      // the server made of it is broadcast when its answer comes
+      if (changed.some((key) => key.startsWith("remote."))) remoteControl.apply();
     }
     broadcast();
     return settings;
@@ -382,6 +403,9 @@ function main() {
     } else if (state.status !== "stopped") {
       windows.showLoading();
     }
+    // A server that just became ready says what its remote-control port
+    // does; one that went away has none
+    remoteControl.refresh();
     broadcast();
   }
 
@@ -550,7 +574,10 @@ function main() {
         findFreePort,
         log,
         onState: handleServerState,
-        getEnv: () => ({ HYDRACTRL_MEDIA_DIR: mediaFolder() }),
+        getEnv: () => ({
+          HYDRACTRL_MEDIA_DIR: mediaFolder(),
+          ...remoteEnv(settingsStore.get().remote),
+        }),
       });
       broadcast();
       serverManager.start();

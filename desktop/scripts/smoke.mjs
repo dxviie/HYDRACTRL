@@ -4,7 +4,8 @@
  * own inspector, so no browser-automation dependency is needed. It launches
  * the app, waits for the server and the interface, exercises the output
  * controls, media files dropped on the editor, the settings window, settings
- * persistence and menu sync, then quits and verifies the server was stopped.
+ * persistence and menu sync, remote control's port and commands, then quits
+ * and verifies the server was stopped.
  *
  * Usage:
  *   node scripts/smoke.mjs                     packaged directory build (dist/<platform>-unpacked)
@@ -21,6 +22,7 @@
  * On Linux without a display, run under `xvfb-run -a`. Exits 1 on any failure.
  */
 import { spawn } from "node:child_process";
+import dgram from "node:dgram";
 import {
   copyFileSync,
   existsSync,
@@ -31,6 +33,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +52,40 @@ const PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
+
+/** A port nothing listens on, for the remote control checks. */
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+
+/** An OSC message whose arguments are integers. */
+function oscMessage(address, ...values) {
+  const text = (value) => {
+    const bytes = Buffer.from(`${value}\0`);
+    return Buffer.concat([bytes, Buffer.alloc((4 - (bytes.length % 4)) % 4)]);
+  };
+  const numbers = Buffer.alloc(values.length * 4);
+  values.forEach((value, index) => numbers.writeInt32BE(value, index * 4));
+  return Buffer.concat([text(address), text(`,${"i".repeat(values.length)}`), numbers]);
+}
+
+/** Send one datagram to a UDP port of this computer. */
+const sendDatagram = (port, packet) =>
+  new Promise((resolve, reject) => {
+    const socket = dgram.createSocket("udp4");
+    socket.send(packet, port, "127.0.0.1", (error) => {
+      socket.close();
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+
 const results = [];
 let failures = 0;
 let warnings = 0;
@@ -622,6 +659,130 @@ async function main() {
       "settings window shows the media folder",
       JSON.parse(mediaRow).title === mediaDir && JSON.parse(mediaRow).text.endsWith("media"),
       mediaRow,
+    );
+
+    // Remote control: the settings open a port of the server's for OSC and
+    // oscseq at once, without a restart, and close it again (docs/REMOTE.md)
+    const remotePort = await freePort();
+    const pidBeforeRemote = (await getState()).server.pid;
+    await inMainWindow(
+      `window.hydractrlDesktop.updateSettings({ remote: { enabled: true, port: ${remotePort} } }).then(() => true)`,
+    );
+    let remote = null;
+    for (let i = 0; i < 60 && !(remote?.status?.websocket && remote.status.osc); i++) {
+      await sleep(150);
+      remote = (await getState()).remote;
+    }
+    check(
+      "remote control opens its port without restarting the server",
+      remote?.status?.port === remotePort &&
+        remote.status.websocket === true &&
+        remote.status.osc === true &&
+        remote.status.network === false &&
+        (await getState()).server.pid === pidBeforeRemote,
+      JSON.stringify(remote?.status ?? remote),
+    );
+    const identity = await fetch(`http://127.0.0.1:${remotePort}/`)
+      .then((response) => response.json())
+      .catch((error) => ({ error: String(error.message || error) }));
+    check(
+      "the remote-control port says what it is",
+      identity.name === "hydractrl-remote",
+      JSON.stringify(identity),
+    );
+    let remoteTitle = "";
+    for (let i = 0; i < 20 && !remoteTitle.includes(String(remotePort)); i++) {
+      await sleep(150);
+      remoteTitle = await inSettings('document.getElementById("remote-title").textContent');
+    }
+    check(
+      "settings window shows the remote-control port listening",
+      /^Listening/.test(remoteTitle) && remoteTitle.includes(String(remotePort)),
+      remoteTitle,
+    );
+
+    if (noGpu || typeof WebSocket !== "function") {
+      console.log("SKIP remote commands (they need the interface's plugins and Node's WebSocket)");
+    } else {
+      // A remote hears what the interface shows and moves it, by WebSocket
+      // and by OSC, as oscseq and TouchOSC would
+      const heard = [];
+      const remoteSocket = new WebSocket(`ws://127.0.0.1:${remotePort}/`);
+      remoteSocket.addEventListener("message", (event) => heard.push(JSON.parse(event.data)));
+      const last = (type) => heard.findLast((message) => message.type === type);
+      for (let i = 0; i < 60 && !(last("status")?.ready && last("bank")?.slots.length); i++) {
+        await sleep(150);
+      }
+      const filled = last("bank")?.slots ?? [];
+      check(
+        "a remote hears the interface's status and its slots",
+        heard[0]?.type === "hello" && last("status")?.ready === true && filled.length >= 3,
+        `${heard.map((message) => message.type).join(",")}; ${filled.length} slots`,
+      );
+      const activeSlot = () =>
+        inMainWindow(
+          "({ scene: window.slotsPanel.getBank(), slot: window.slotsPanel.getActiveSlotIndex() })",
+        );
+      const follows = async (target) => {
+        for (let i = 0; i < 40; i++) {
+          const shown = await activeSlot();
+          const told = last("status");
+          if (
+            shown.scene === target.scene &&
+            shown.slot === target.slot &&
+            told?.scene === target.scene &&
+            told.slot === target.slot
+          ) {
+            return true;
+          }
+          await sleep(150);
+        }
+        return false;
+      };
+      if (filled.length >= 3) {
+        const start = await activeSlot();
+        const isActive = (entry, active) =>
+          entry.scene === active.scene && entry.slot === active.slot;
+        const byWebSocket = filled.find((entry) => !isActive(entry, start));
+        remoteSocket.send(
+          JSON.stringify({ type: "slot", scene: byWebSocket.scene, slot: byWebSocket.slot }),
+        );
+        check(
+          "a slot command over the WebSocket moves the interface to that slot",
+          await follows(byWebSocket),
+          `${JSON.stringify(await activeSlot())} for ${byWebSocket.scene}:${byWebSocket.slot}`,
+        );
+        const byOsc = filled.find(
+          (entry) => !isActive(entry, start) && !isActive(entry, byWebSocket),
+        );
+        await sendDatagram(
+          remotePort,
+          oscMessage("/hydractrl/slot", byOsc.scene + 1, byOsc.slot + 1),
+        );
+        check(
+          "and so does an OSC message",
+          await follows(byOsc),
+          `${JSON.stringify(await activeSlot())} for ${byOsc.scene}:${byOsc.slot}`,
+        );
+      }
+      remoteSocket.close();
+    }
+
+    await inMainWindow(
+      "window.hydractrlDesktop.updateSettings({ remote: { enabled: false } }).then(() => true)",
+    );
+    for (let i = 0; i < 60 && (remote?.status !== null || remote.pending); i++) {
+      await sleep(150);
+      remote = (await getState()).remote;
+    }
+    const portClosed = await fetch(`http://127.0.0.1:${remotePort}/`).then(
+      () => false,
+      () => true,
+    );
+    check(
+      "switching remote control off closes the port",
+      remote?.status === null && portClosed,
+      JSON.stringify({ status: remote?.status ?? null, portClosed }),
     );
     await sleep(2000);
     check(
