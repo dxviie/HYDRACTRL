@@ -15,6 +15,12 @@
  * mirror whatever is played here: the companion output app (Syphon/Spout/NDI),
  * an OBS browser source, a TouchDesigner Web Render TOP, another browser...
  *
+ * The socket also carries remote control (see docs/REMOTE.md): a command the
+ * server took from another program arrives as `remote` and goes on as
+ * `remote:command`, for the remote control plugin to carry out, and what that
+ * plugin says this interface shows (`remote:status`, `remote:bank`) goes to
+ * the server, which is how it knows this interface takes commands.
+ *
  * The plugin stays dormant when the page is not served by the HYDRACTRL server
  * (for example on the static demo site), detected via `/api/capabilities`.
  *
@@ -72,6 +78,10 @@ export function createOutputSyncPlugin(options = {}) {
       let tempo = null;
       // Whether the BPM widget wants Ableton Link on: undefined until it says
       let linkWanted;
+      // What the remote control plugin says this interface shows: the active
+      // scene and slot, and the slots that hold a sketch. null until it says
+      let remoteStatus = null;
+      let remoteBank = null;
       let pollMs = STATE_POLL_MS;
       let disposed = false;
 
@@ -139,6 +149,17 @@ export function createOutputSyncPlugin(options = {}) {
         return socket.send({ type: "link", enabled: linkWanted });
       }
 
+      function pushRemoteStatus() {
+        if (!socket || !remoteStatus) return false;
+        const { scene, slot, blank } = remoteStatus;
+        return socket.send({ type: "remote-status", scene, slot, blank });
+      }
+
+      function pushRemoteBank() {
+        if (!socket || !remoteBank) return false;
+        return socket.send({ type: "remote-bank", slots: remoteBank });
+      }
+
       function handleMessage(message) {
         if (message.type === "outputs") {
           const count = Number(message.count) || 0;
@@ -163,6 +184,10 @@ export function createOutputSyncPlugin(options = {}) {
         } else if (message.type === "tempo" && message.source === "link") {
           const { locked, bpm, anchor } = message;
           ctx.events.emit("link:tempo", { locked, bpm, anchor });
+        } else if (message.type === "remote") {
+          // From another program, checked by the server: the remote control
+          // plugin carries it out
+          if (message.command) ctx.events.emit("remote:command", message.command);
         }
       }
 
@@ -211,6 +236,18 @@ export function createOutputSyncPlugin(options = {}) {
         pushLink();
       });
 
+      const offRemoteStatus = ctx.events.on("remote:status", (status) => {
+        if (!status || typeof status.scene !== "number") return;
+        remoteStatus = status;
+        pushRemoteStatus();
+      });
+
+      const offRemoteBank = ctx.events.on("remote:bank", (bank) => {
+        if (!bank || !Array.isArray(bank.slots)) return;
+        remoteBank = bank.slots;
+        pushRemoteBank();
+      });
+
       function schedulePoll() {
         if (pollTimer !== null) clearInterval(pollTimer);
         pollTimer = setInterval(() => pushState(false), pollMs);
@@ -237,6 +274,10 @@ export function createOutputSyncPlugin(options = {}) {
             // Only ever turned off by a click: another tab that connects
             // doesn't take Link away from this one
             if (linkWanted) pushLink();
+            // The status tells the server this interface takes remote
+            // commands, so it goes before the bank
+            pushRemoteStatus();
+            pushRemoteBank();
           },
           onMessage: handleMessage,
           onClose: () => {
@@ -272,6 +313,8 @@ export function createOutputSyncPlugin(options = {}) {
           offAudioInput();
           offTempo();
           offLink();
+          offRemoteStatus();
+          offRemoteBank();
           offMirror();
           if (pollTimer !== null) clearInterval(pollTimer);
           pollTimer = null;

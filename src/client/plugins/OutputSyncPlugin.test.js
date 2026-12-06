@@ -364,6 +364,80 @@ describe("createOutputSyncPlugin", () => {
     expect(fake.sent.at(-1)).toEqual({ type: "flash" });
   });
 
+  test("passes on a remote command for the remote control plugin to carry out", async () => {
+    const fake = createFakeSocket();
+    const { ctx } = createCtx();
+    const commands = [];
+    ctx.events.on("remote:command", (command) => commands.push(command));
+    plugin = createOutputSyncPlugin({
+      url: "ws://test/ws/output",
+      detect: async () => true,
+      socketFactory: fake.factory,
+    }).setup(ctx);
+    await flush();
+    fake.open();
+
+    fake.receive({ type: "remote", command: { type: "slot", scene: 1, slot: 4 } });
+    fake.receive({ type: "remote", command: { type: "blank" } });
+    // Nothing to carry out
+    fake.receive({ type: "remote" });
+    expect(commands).toEqual([{ type: "slot", scene: 1, slot: 4 }, { type: "blank" }]);
+  });
+
+  test("tells the server what this interface shows, on every connect and as it changes", async () => {
+    const fake = createFakeSocket();
+    const { ctx } = createCtx();
+    plugin = createOutputSyncPlugin({
+      url: "ws://test/ws/output",
+      detect: async () => true,
+      socketFactory: fake.factory,
+    }).setup(ctx);
+    const bank = [{ scene: 0, slot: 2, thumbnail: "data:image/jpeg;base64,AA" }];
+    // The remote control plugin says before the socket is there
+    ctx.events.emit("remote:status", { scene: 0, slot: 2, blank: false });
+    ctx.events.emit("remote:bank", { slots: bank });
+    await flush();
+
+    const remote = () => fake.sent.filter((message) => message.type.startsWith("remote-"));
+    fake.open();
+    expect(fake.sent[0]).toEqual({ type: "hello", role: "controller" });
+    // The status says this interface takes commands: it goes first
+    expect(remote()).toEqual([
+      { type: "remote-status", scene: 0, slot: 2, blank: false },
+      { type: "remote-bank", slots: bank },
+    ]);
+
+    ctx.events.emit("remote:status", { scene: 1, slot: 0, blank: true, extra: 1 });
+    expect(fake.sent.at(-1)).toEqual({ type: "remote-status", scene: 1, slot: 0, blank: true });
+    ctx.events.emit("remote:bank", { slots: [] });
+    expect(fake.sent.at(-1)).toEqual({ type: "remote-bank", slots: [] });
+    ctx.events.emit("remote:status", null);
+    ctx.events.emit("remote:bank", {});
+    expect(remote()).toHaveLength(4);
+
+    // Connected again: the server hears the latest of both
+    fake.open();
+    expect(remote().slice(4)).toEqual([
+      { type: "remote-status", scene: 1, slot: 0, blank: true },
+      { type: "remote-bank", slots: [] },
+    ]);
+  });
+
+  test("says nothing of remote control where nothing takes its commands", async () => {
+    const fake = createFakeSocket();
+    const { ctx } = createCtx();
+    plugin = createOutputSyncPlugin({
+      url: "ws://test/ws/output",
+      detect: async () => true,
+      socketFactory: fake.factory,
+    }).setup(ctx);
+    await flush();
+
+    // On a phone, say, where the remote control plugin does nothing
+    fake.open();
+    expect(fake.sent.some((message) => message.type.startsWith("remote-"))).toBe(false);
+  });
+
   test("samples the XY pad every frame while the output's frames are shown", async () => {
     const intervals = spyOn(globalThis, "setInterval");
     try {

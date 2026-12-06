@@ -16,8 +16,9 @@ implementations:
 | `SlotAdvancePlugin` | `slot-advance` | "Move to next slot on save" behavior, wrapping across banks. |
 | `CodeOverlayPlugin` | `code-overlay` | The editor's code over the visuals as you type, with a RUNNING/EDITED tag, marks on the lines not run yet, the run flash and the scenes and slots: on every output, here while the UI is hidden, switched by the second Ctrl/⌘+` press and set in the system panel. |
 | `BreakoutPlugin` | `breakout-view` | Opens the visualization in a separate window at a chosen resolution. |
-| `OutputSyncPlugin` | `output-sync` | Mirrors every run, the XY-pad values, the audio input chosen and the tempo to external outputs (`/output` pages) over the server's WebSocket. |
+| `OutputSyncPlugin` | `output-sync` | Mirrors every run, the XY-pad values, the audio input chosen and the tempo to external outputs (`/output` pages) over the server's WebSocket, which also carries remote control's commands and what this interface shows. |
 | `TempoPlugin` | `tempo` | The BPM widget (metronome button in the SYSTEM panel's title bar): tap tempo (also Alt/⌥+T), ±1, ½×, 2× and LOCK, which keeps hydra's `bpm` on the tempo's beat on every hydra instance and output (see `src/client/core/tempo.js`), and LINK where the server has Ableton Link. Not on phones. |
+| `RemoteControlPlugin` | `remote-control` | Carries out what other programs ask through the server's remote-control port (see [REMOTE.md](REMOTE.md)): choose a slot or a scene as a MIDI pad does, blank the output, run again, move the XY pad, set or tap the tempo. Says back the active scene and slot and the slots that hold a sketch. Not on phones. |
 | `DesktopOutputPlugin` | `desktop-output` | Inside the desktop app: Syphon/Spout output status, Start/Stop and a settings shortcut in the stats panel. No-op in a browser. |
 | `DesktopMirrorPlugin` | `desktop-mirror` | Inside the desktop app: shows the Syphon/Spout output's own frames instead of rendering every sketch a second time, and runs sketches on that output. No-op in a browser. |
 | `DesktopMediaPlugin` | `desktop-media` | Inside the desktop app: images and videos dropped on the editor go to the media folder, and the editor gets a line that loads each one into a free source. No-op in a browser. |
@@ -66,6 +67,7 @@ export function createMyPlugin() {
 | `editor` | The editor proxy (`editor.state.doc.toString()` reads the code, `editor.dispatch({changes: {insert}})` replaces it, `editor.focus()`). |
 | `runCode()` | Run the current editor code on the main and breakout instances. |
 | `runCodeOn(instance)` | Run the current editor code on one specific hydra instance only. |
+| `runSketch(sketch)` | Run a given sketch, `{ setup, main }`, on the main and breakout instances the way the editor's code runs (through the sketch runner when one is set, and on to the outputs), without touching the editor. Resolves to whether it worked. The remote control plugin blanks the output with it. |
 | `renderLoop` | The main instance's animation loop: `stop()`, `start()`, `isRunning()`. |
 | `getRunningSketch()` | The last sketch that ran on the main instance, `{ setup, main }`, or `null`. |
 | `setUiCycleStep(step)` | Add a step to Ctrl/⌘+` while the UI is hidden: the first press after hiding calls `step()` instead of bringing the UI back (the code overlay plugin switches the code with it). `null` removes it. |
@@ -77,6 +79,7 @@ export function createMyPlugin() {
 | `isMobile` | `true` on phones, which get the mobile UI instead of the editor and panels; `false` on computers and tablets (see `isPhone()` in `src/utils/DeviceDetection.js`). |
 | `midi` | `{ manager, supported }` — the MidiManager instance (or `undefined` on mobile) and whether Web MIDI initialized. |
 | `getPanels()` | Returns `{ stats, slots, doc, xyPad }` panel objects (may contain `undefined` on mobile; on tablets the stats panel has no `midi` or `display` section). |
+| `getPluginApi(id)` | The API another plugin's `setup` returned, by that plugin's id, or `null` when it has none or isn't there (the remote control plugin sets the tempo through the tempo plugin's). Ask when you need it rather than in `setup`, so the order plugins are registered in doesn't matter. |
 
 ## Events you can listen to
 
@@ -91,6 +94,7 @@ export function createMyPlugin() {
 | `overlay:flash` | — | The code overlay flashed with the editor. |
 | `editor:flash` | — | The editor lit its code up to show a run (Run button, Ctrl/⌘+Enter). |
 | `slots:changed` | `{ scene, slot, scenes, slots }` | The active scene or slot changed, or which slots hold a sketch (the slots panel; `scenes` and `slots` are booleans). |
+| `slots:content` | — | What the slots hold changed, in any scene: a save, the thumbnail it stores a moment later, a clear, an import, random scenes (the slots panel). |
 | `sketch:shared` | `{ url }` | A sketch link was copied (URL share plugin). |
 | `sketch:loaded-from-url` | `{}` | A sketch was loaded from a `#sketch=` URL. |
 | `audio:suspended` / `audio:flatline` / `audio:recovered` | `{ at }` | Audio watchdog state changes. |
@@ -104,9 +108,12 @@ export function createMyPlugin() {
 | `slots:advanced` | `{ bank, slot }` | The active slot moved after a save (slot advance plugin). |
 | `breakout:opened` / `breakout:closed` | `{ width, height }` / `{}` | Breakout window lifecycle. |
 | `feedback:open` | — | Emit it to open the feedback panel (the About panel's "Send feedback" does). |
-| `sketch:run` | `{ setup, main, runId? }` | A sketch ran successfully on the main hydra instance (any trigger: run button, shortcut, auto-run, slot load). `runId` is set when the desktop app's output ran it (desktop mirror plugin). |
+| `sketch:run` | `{ setup, main, runId? }` | A sketch ran successfully on the main hydra instance (any trigger: run button, shortcut, auto-run, slot load, a plugin's `runSketch`). `runId` is set when the desktop app's output ran it (desktop mirror plugin). |
 | `mirror:changed` | `{ active }` | The desktop app's interface switched to showing the output's own frames (`true`) or back to rendering itself (desktop mirror plugin). |
 | `output:count` | `{ count }` | The number of connected external outputs changed (output sync plugin). |
+| `remote:command` | `{ type, ... }` | Another program asked for something through the server (output sync plugin; the remote control plugin carries it out). One of `{ type: "slot", scene?, slot }`, `{ type: "scene", scene }`, `{ type: "blank" }`, `{ type: "run" }`, `{ type: "xy", x?, y? }`, `{ type: "tempo", bpm }` and `{ type: "tap" }`, scenes and slots counting from 0 (see [REMOTE.md](REMOTE.md)). |
+| `remote:status` | `{ scene, slot, blank }` | What other programs are told this interface shows changed, and once at startup: the active scene and slot, and whether a `blank` command blanked the output, which lasts until any sketch runs (remote control plugin; the output sync plugin sends it to the server). |
+| `remote:bank` | `{ slots: [{ scene, slot, thumbnail }] }` | The slots that hold a sketch or their thumbnails changed, and once at startup: by scene and then slot, `thumbnail` a data URL or `null` (remote control plugin; the output sync plugin sends it to the server). |
 | `media:added` | `{ files: [{ name, kind, url, source }] }` | Files dropped on the editor were added to the sketch, `kind` is `"image"` or `"video"` and `source` the number of the source they load into (desktop media plugin). |
 
 Emit your own namespaced events (`"my-plugin:thing-happened"`) to let other
