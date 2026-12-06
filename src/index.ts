@@ -8,6 +8,7 @@ import { findLinkLibrary } from "./server/link/library";
 import { createLinkSession } from "./server/link/linkSession";
 import { createMediaFolder, readLines } from "./server/mediaFolder";
 import { createOutputHub } from "./server/outputHub";
+import { createRemoteControl, remoteSettingsFromEnv } from "./server/remote/remoteControl";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -71,9 +72,11 @@ const link = createLinkSession({
   log: (message) => console.log(message),
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  // Link says goodbye, so its peers drop this one at once
+  // Link says goodbye, so its peers drop this one at once, and remote
+  // control gives its port back
   process.once(signal, () => {
     link.dispose();
+    remote.dispose();
     process.exit(0);
   });
 }
@@ -81,14 +84,34 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 // Fan-out between the UI and external render heads (see src/server/outputHub.ts)
 const outputHub = createOutputHub({ log: (message) => console.log(message), link });
 
+// Remote control (see docs/REMOTE.md and src/server/remote): other programs
+// choose slots and scenes, blank the output, move the XY pad and set the
+// tempo, over OSC and a WebSocket on a port of their own. Off unless
+// HYDRACTRL_REMOTE_PORT names that port; it listens on this computer only
+// unless HYDRACTRL_REMOTE_HOST is 0.0.0.0.
+const remote = createRemoteControl({
+  hub: outputHub,
+  version: VERSION,
+  log: (message) => console.log(message),
+});
+remote.configure(remoteSettingsFromEnv(process.env));
+
 // Images and videos for sketches at /media/ (see src/server/mediaFolder.ts).
-// Only the desktop app names a folder, and it sends a control line on stdin
-// when the folder changes; other servers have no media folder.
+// Only the desktop app names a folder; other servers have no media folder.
 const mediaDir = process.env.HYDRACTRL_MEDIA_DIR?.trim();
 const media = mediaDir ? createMediaFolder({ log: (message) => console.log(message) }) : null;
-if (media) {
-  media.setFolder(mediaDir);
-  if (!process.stdin.isTTY) readLines(process.stdin, media.control);
+if (media) media.setFolder(mediaDir);
+
+// The desktop app changes the media folder and remote control while the
+// server runs, with control lines on stdin. It is the one that starts the
+// server with these two variables, set even when they are empty or "0".
+const startedByApp =
+  process.env.HYDRACTRL_MEDIA_DIR !== undefined || process.env.HYDRACTRL_REMOTE_PORT !== undefined;
+if (startedByApp && !process.stdin.isTTY) {
+  readLines(process.stdin, (line) => {
+    media?.control(line);
+    remote.control(line);
+  });
 }
 
 // Port and bind address are overridable for hosts such as the desktop app:
@@ -108,6 +131,8 @@ const app = new Elysia()
     name: "hydractrl",
     outputSync: true,
     link: link.status().available,
+    // What listens on the remote-control port; null while it is off
+    remote: remote.status(),
     version: VERSION,
   }))
   .ws("/ws/output", {
