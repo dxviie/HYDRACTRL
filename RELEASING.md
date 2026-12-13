@@ -232,9 +232,9 @@ uploaded as workflow artifacts, which need a GitHub login to download.
 The **Desktop app** workflow builds all three installers for pull requests
 from forks that touch the app, and on demand (Actions → Desktop app → Run
 workflow, with *Sign* for a signed build). The installers end up as workflow
-artifacts. Branches of this repository have their builds on the releases
-page already (see *Experimental builds* above), and the Experimental build
-and Release workflows run this one for their builds.
+artifacts, kept for a week. Branches of this repository have their builds on
+the releases page already (see *Experimental builds* above), and the
+Experimental build and Release workflows run this one for their builds.
 
 Every build is also started on its own platform before it counts. On macOS
 the workflow first verifies the app's signature, since a broken one makes

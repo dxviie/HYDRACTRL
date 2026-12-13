@@ -159,8 +159,12 @@ jobs:
           echo "electron-builder $args"
           bunx electron-builder $args
 
+      # Kept a week: long enough to try a fork's build or an on-demand one, or
+      # re-run a release's publish job; releases and experimental builds keep
+      # their installers on the releases page
       - uses: actions/upload-artifact@v6
         with:
+          retention-days: 7
           name: hydractrl-desktop-${{ matrix.platform }}-${{ runner.arch }}
           path: |
             desktop/dist/*.dmg
