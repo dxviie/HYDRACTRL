@@ -16,9 +16,14 @@
  * are offered and hinted too, from both tabs (`sketchFunctions.js`): the
  * editor tells it the other tab's code through `otherTab`.
  *
+ * In `loadScript(` it offers hydra's community extensions by name
+ * (`src/data/hydra-extensions.json`, the list the docs panel shows) and
+ * writes the address of the one picked.
+ *
  * Everything reads the editor state only (the syntax tree of the code), so it
  * is tested without a page.
  */
+import { startCompletion } from "@codemirror/autocomplete";
 import { localCompletionSource, scopeCompletionSource } from "@codemirror/lang-javascript";
 import { syntaxTree } from "@codemirror/language";
 import {
@@ -32,6 +37,8 @@ import {
 } from "@codemirror/state";
 import { EditorView, keymap, showTooltip } from "@codemirror/view";
 
+import extensionNotes from "../data/hydra-extensions-notes.json" assert { type: "json" };
+import extensions from "../data/hydra-extensions.json" assert { type: "json" };
 import hydraData from "../data/hydra-functions.json" assert { type: "json" };
 import { combineScopes, scanCode } from "./sketchFunctions.js";
 
@@ -179,6 +186,25 @@ const HYDRACTRL_OPTIONS = [
   boost: 1,
 }));
 const IO_SECTION = { name: "outputs and inputs", rank: -1 };
+
+// The scripts `loadScript(` can be given by name: the entries of hydra's
+// extensions list that are loaded with a loadScript call, without the ones
+// our notes mark as broken
+const LOAD_SCRIPT = /\bloadScript\s*\(\s*(["'`])([^"'`\s]+)\1/;
+export const SCRIPTS = extensions.groups.flatMap((group) =>
+  group.entries.flatMap((entry) => {
+    const url = entry.load?.match(LOAD_SCRIPT)?.[2];
+    if (!url || extensionNotes[entry.id]?.broken) return [];
+    // Lines after the call (an init, a setup) are for the docs to show
+    const more = entry.load.trim().includes("\n");
+    const about = [entry.description, entry.author && `by ${entry.author}`];
+    if (extensionNotes[entry.id]?.text) about.push(extensionNotes[entry.id].text);
+    if (more) about.push("It needs more lines than this one: see it in the docs.");
+    return [{ name: entry.name, url, group: group.title, info: about.filter(Boolean).join("\n") }];
+  }),
+);
+const LOAD_SCRIPT_INFO =
+  'Load a hydra extension or another script, once, before the sketch goes on: await loadScript("https://…"). Its brackets offer hydra\'s extensions by name; the docs show them with examples.';
 
 function hydraOption(name, { type = "function", boost = 0 } = {}) {
   const value = VALUES.has(name);
@@ -346,6 +372,9 @@ function membersFor(kind, scope = EMPTY_SCOPE) {
  * What to offer at `pos`:
  * - `{ kind: "member", receiver, from }` after a dot
  * - `{ kind: "easing", from }` in `.ease("…")`
+ * - `{ kind: "script", from, to?, quote? }` in `loadScript(…)`: in its string
+ *   (`quote` is the one it opened with, `to` where its text ends) or where
+ *   the string goes
  * - `{ kind: "output" | "texture" | "expression", from, word }` elsewhere
  * - null in comments, strings and numbers
  */
@@ -354,11 +383,18 @@ export function completionPlace(state, pos, scope = sketchScope(state)) {
   if (/Comment/.test(node.name)) return null;
   if (node.name === "String" || node.name === "TemplateString") {
     const call = enclosingCall(state, node, pos, scope);
+    const quote = state.sliceDoc(node.from, node.from + 1);
+    const closed = node.to - node.from > 1 && state.sliceDoc(node.to - 1, node.to) === quote;
     if (call?.name === "ease" && call.index === 0 && call.receiver === "array") {
-      const quote = state.sliceDoc(node.from, node.from + 1);
-      const closed = node.to - node.from > 1 && state.sliceDoc(node.to - 1, node.to) === quote;
       if (closed && pos >= node.to) return null;
       return { kind: "easing", from: node.from + 1 };
+    }
+    if (call?.name === "loadScript" && call.index === 0 && call.receiver === null) {
+      if (closed && pos >= node.to) return null;
+      // The whole address is replaced, what follows the cursor included; a
+      // string left open ends with its line
+      const to = closed ? node.to - 1 : Math.min(node.to, state.doc.lineAt(pos).to);
+      return { kind: "script", from: node.from + 1, to, quote };
     }
     return null;
   }
@@ -378,6 +414,9 @@ export function completionPlace(state, pos, scope = sketchScope(state)) {
   const from = word ? word.from : pos;
   const call = enclosingCall(state, node, pos, scope);
   if (call && !(call.receiver === null && scope.helpers.has(call.name))) {
+    if (call.name === "loadScript" && !call.receiver && call.index === 0) {
+      return { kind: "script", from };
+    }
     if ((call.name === "out" && call.receiver) || (call.name === "render" && !call.receiver)) {
       return { kind: "output", from, word: !!word };
     }
@@ -453,6 +492,19 @@ export async function hydraCompletionSource(context) {
     return { from: place.from, options, validFor: WORD };
   }
 
+  if (place.kind === "script") {
+    const options = SCRIPTS.map((script) => ({
+      label: script.name,
+      type: "text",
+      detail: new URL(script.url).hostname,
+      info: script.info,
+      section: { name: script.group.toLowerCase() },
+      apply: applyScript(script.url, place),
+    }));
+    // Names have spaces and brackets; an address being typed matches none
+    return { from: place.from, options, validFor: place.quote ? /^[^"'`\n]*$/ : /^[\w$ .-]*$/ };
+  }
+
   // A bare position (after "(" or ","): only when asked, with Ctrl/⌘+Space
   if (!place.word && !context.explicit) return null;
 
@@ -470,12 +522,25 @@ export async function hydraCompletionSource(context) {
     }
   }
   const javascript = { label: "Math", type: "namespace", info: EXTRA_INFO.Math, boost: -1 };
+  const loadScript = {
+    label: "loadScript",
+    type: "function",
+    detail: "(url)",
+    info: LOAD_SCRIPT_INFO,
+    section: { name: "extensions", rank: 60 },
+    // Its brackets open on the extensions to pick from
+    apply: (view, completion, from, to) => {
+      applyCall("loadScript")(view, completion, from, to);
+      startCompletion(view);
+    },
+  };
   return {
     from: place.from,
     options: [
       ...options,
       ...io,
       ...HYDRACTRL_OPTIONS,
+      loadScript,
       javascript,
       ...(await ownNames(context, scope)),
     ],
@@ -539,6 +604,36 @@ export function callInsertion(state, name, from, to) {
 function applyCall(name) {
   return (view, _completion, from, to) => {
     view.dispatch({ ...callInsertion(view.state, name, from, to), userEvent: "input.complete" });
+  };
+}
+
+/**
+ * The change that writes a script's address in `loadScript(`: in the string
+ * the cursor is in, in place of all of its text (and closing it when it was
+ * left open), or as a string of its own where there was none.
+ */
+export function scriptInsertion(state, url, place, from, to) {
+  if (!place.quote) {
+    const insert = `"${url}"`;
+    return {
+      changes: { from, to, insert },
+      selection: EditorSelection.cursor(from + insert.length),
+    };
+  }
+  const end = Math.max(to, place.to);
+  const closed = state.sliceDoc(end, end + 1) === place.quote;
+  return {
+    changes: { from, to: end, insert: closed ? url : `${url}${place.quote}` },
+    selection: EditorSelection.cursor(from + url.length + 1),
+  };
+}
+
+function applyScript(url, place) {
+  return (view, _completion, from, to) => {
+    view.dispatch({
+      ...scriptInsertion(view.state, url, place, from, to),
+      userEvent: "input.complete",
+    });
   };
 }
 

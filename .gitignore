@@ -24,6 +24,7 @@ build/
 public/assets/index.css
 public/assets/index.js
 public/assets/output.js
+public/assets/preview.js
 public/site/*.js
 
 # IDEs and editors

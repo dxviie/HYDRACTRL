@@ -298,6 +298,13 @@ export function createCodeMirrorEditor(container, initialCode = "") {
     },
     // Put lines of code near `pos`, where they don't split a statement
     insertLines: (pos, lines) => view.dispatch(insertLines(view.state, pos, lines)),
+    // Replace a stretch of the open tab's code as one step that undo takes
+    // back, and bring it into view
+    replaceRange: (from, to, insert) =>
+      view.dispatch({
+        changes: { from, to, insert },
+        effects: EditorView.scrollIntoView(from, { y: "start" }),
+      }),
     // Add method to manually update theme
     updateTheme: () => {
       const newTheme = getCurrentTheme();

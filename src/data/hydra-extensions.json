@@ -1,0 +1,401 @@
+{
+  "source": "https://github.com/hydra-synth/hydra-extensions",
+  "commit": "c8bb1b6f71d3abcfc8beb583b7e2d169eb23e612",
+  "groups": [
+    {
+      "key": "extensions",
+      "title": "Extensions",
+      "entries": [
+        {
+          "id": "color-manipulation",
+          "name": "Color manipulation",
+          "author": "Thomas Jourdan",
+          "description": "Filters to manipulate or generate colors.",
+          "documentation": "https://gitlab.com/metagrowing/extra-shaders-for-hydra/-/blob/main/gallery/color/README.md",
+          "thumbnail": "kandid-lib-color.png",
+          "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-color.js\")",
+          "examples": [
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-color.js\")\n\nosc(3, 0.5, 1)\n\t.rotate(() => -0.17 * time)\n\t.colreflect(osc(12, 0.23, 1)\n\t\t.rotate(() => 0.1 * time), 0.3)\n\t.out(o0)\nrender(o0)",
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-color.js\")\n\ns0.initCam()\nsrc(s0).monotone(3, () => 0.1*time, 0.8).out(o0)\nsrc(s0).levels(3, 0.5).out(o1)\nsrc(s0).grarose(0.5).out(o2)\nsrc(s0).grawave(0.3).out(o3)\nrender()"
+          ]
+        },
+        {
+          "id": "noise-generators",
+          "name": "Noise generators",
+          "author": "Thomas Jourdan",
+          "description": "Additional noise and turbulence generators",
+          "documentation": "https://gitlab.com/metagrowing/extra-shaders-for-hydra/-/blob/main/gallery/noise/README.md",
+          "thumbnail": "kandid-lib-noise.png",
+          "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-noise.js\")",
+          "examples": [
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-noise.js\")\n\nturb(3, 0,  () => 6 * ((0.5 * time) % 1.0)).out(o0);\nuturb(3, 0, () => 6 * ((0.5 * time) % 1.0)).out(o1);\nwarp(3, 0,  () => 6 * ((0.5 * time) % 1.0), () => 6 * ((0.5 * time) % 1.0)).out(o2);\ncwarp(3, 0, () => 6 * ((0.5 * time) % 1.0), () => 6 * ((0.5 * time) % 1.0)).out(o3);\nrender()"
+          ]
+        },
+        {
+          "id": "op-art-patterns",
+          "name": "Op-art patterns",
+          "author": "Thomas Jourdan",
+          "description": "Additional fragment shaders inspired by op-art patterns.",
+          "documentation": "https://gitlab.com/metagrowing/extra-shaders-for-hydra/-/blob/main/gallery/pattern/README.md",
+          "thumbnail": "kandid-lib-pattern.png",
+          "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-pattern.js\")",
+          "examples": [
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-pattern.js\")\n\na = () => 0.137 * time;\nspiral(2.0, 5.0, 0.3).rotate(() => -2.0 * a()).out(o0)\nspiral(2.0, 5.0, 0.3).rotate(a).diff(concentric(100.0,0.25,0.25)).out(o1)\nspiral(2.0, 5.0, 0.3).rotate(a).mult(spiral(1.0, 3.0, 0.3)).out(o2)\nspiral(1.0, 5.0, 0.1).rotate(a).diff(brick()).out(o3)\nrender()"
+          ]
+        },
+        {
+          "id": "soft-patterns",
+          "name": "Soft patterns",
+          "author": "Thomas Jourdan",
+          "description": "These shaders generate patterns with smooth transitions. In terms of behavior they are similar to the known osc() function, but create more complex shapes.",
+          "documentation": "https://gitlab.com/metagrowing/extra-shaders-for-hydra/-/blob/main/gallery/softpattern/README.md",
+          "thumbnail": "kandid-lib-softpattern.png",
+          "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-softpattern.js\")",
+          "examples": [
+            "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-softpattern.js\")\n\nblobs(0.13, 0.2, 0.2)\n\t.modulate(blobs(0.21, 0.5, 0.2)\n\t\t.modulate(blobs(0.23, 0.9, 0.2), 1), 1)\n\t.shift()\n\t.out(o0)\n\nrender(o0)"
+          ]
+        },
+        {
+          "id": "screen-space-operations",
+          "name": "Screen space operations",
+          "author": "Thomas Jourdan",
+          "description": "Dithering, edge detection and pixel sort running in screen space.",
+          "documentation": "https://gitlab.com/metagrowing/extra-shaders-for-hydra/-/blob/main/gallery/screenspace/README.md",
+          "thumbnail": "kandid-lib-screen.png",
+          "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-screen.js\")",
+          "examples": [
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-screen.js\")\n\nwindow.frame = 0\nrender(o3)\n\nosc(30, 0.1, 2).kaleid(3).out(o2)\nsrc(o3)\n    .pxsort(0.1, () => {return frame++;})\n    .blend(o2, () => {return ((frame % 300) == 0) ? 1 : 0.01;})\n    .contrast(1.01)\n    .out(o3)",
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-cond.js\")\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-screen.js\")\n\ns0.initCam();\nsrc(s0).edge().out(o1)\nsrc(o1).dilate().color(2.5, 2.5, 2.5).out(o2)\nsrc(o2).splitview(s0).out(o3)\nrender(o3)"
+          ]
+        },
+        {
+          "id": "if-then-else",
+          "name": "if then else",
+          "author": "Thomas Jourdan",
+          "description": "Switch between different branches of your animation.",
+          "documentation": "https://gitlab.com/metagrowing/extra-shaders-for-hydra/-/blob/main/gallery/cond/README.md",
+          "thumbnail": "kandid-lib-cond.png",
+          "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-cond.js\")",
+          "examples": [
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-cond.js\")\n\nnoise().repeat() // default branch\n\t.ifzero(osc(5, .2).repeat().kaleid(), // alternate branch, only when condidition is met\n         () => Math.sin(5.1*time)\n\t\t\t         * Math.cos(7.1*time)) // value for the condition \"if zero\" to be tested\n\t.out(o0)"
+          ]
+        },
+        {
+          "id": "hydra-arithmetics",
+          "name": "hydra-arithmetics",
+          "author": "geikha",
+          "description": "Adds many functions related to visual arithmetics.",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-arithmetics.md",
+          "thumbnail": "ritchse-hydra-arithmetics.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-arithmetics.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-arithmetics.js\")\n\nosc(10,.1,2)\n\t.mod(gradient().asin().cos())\n\t.step(noise(2).unipolar().div(o0))\n\t.blend(o0,.2)\n\t.out()"
+          ]
+        },
+        {
+          "id": "hydra-blend",
+          "name": "hydra-blend",
+          "author": "geikha",
+          "description": "Adds many common blending modes to hydra, such as darken, screen, colorBurn.",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-blend.md",
+          "thumbnail": "ritchse-hydra-blend.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-blend.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-blend.js\")\n\nosc(30)\n\t.screen(noise(3,1).pm())\n\t.linearBurn(gradient(1).hue(.3))\n\t.out()"
+          ]
+        },
+        {
+          "id": "hydra-fractals",
+          "name": "hydra-fractals",
+          "author": "geikha",
+          "description": "Adds mirroring and other functions that can be useful for making fractals. see also: hydra-wrap",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-fractals.md",
+          "thumbnail": "ritchse-hydra-fractals.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-fractals.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-fractals.js\")\n\n//await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-outputs.js\")\n\n//oS.setLinear()\n\nsrc(o0)\n\t.scale(.75)\n\t.add(noise(2,1),.4)\n\t.invert()\n\t.inversion()\n\t.mirrorX2()\n\t.blend(o0,.3)\n\t.out()"
+          ]
+        },
+        {
+          "id": "hydra-gif",
+          "name": "hydra-gif",
+          "author": "geikha",
+          "description": "Let's you load .gif files into Hydra.",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-gif.md",
+          "thumbnail": "ritchse-hydra-gif.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-gif.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-gif.js\")\n\ns0.initGif('https://i.giphy.com/media/kZqbBT64ECtjy/giphy.gif')\n\nsrc(s0).scale(1,.6)\n\t.out()"
+          ]
+        },
+        {
+          "id": "hydra-outputs",
+          "name": "hydra-outputs",
+          "author": "geikha",
+          "description": "Change settings of framebuffers used by Hydra's outputs. The most common use case is setting framebuffers to use linear interpolation instead of the default, nearest neighbour.",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-outputs.md",
+          "thumbnail": "ritchse-hydra-outputs.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-outputs.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-outputs.js\")\n\no0.setNearest()\no1.setLinear()\n\nsrc(o0)\n .layer(osc(30,.2,1).mask(shape(4,.1,0)))\n .scale(1.01).rotate(.01)\n .out(o0)\n\nsrc(o1)\n .layer(osc(30,.2,1).mask(shape(4,.1,0)))\n .scale(1.01).rotate(.01)\n .out(o1)\n\nrender()"
+          ]
+        },
+        {
+          "id": "hydra-text",
+          "name": "hydra-text",
+          "author": "geikha",
+          "description": "Configurable canvas text generator to use as a hydra source.",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-text.md",
+          "thumbnail": "ritchse-hydra-text.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-text.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-text.js\")\n\nawait loadScript(\"https://hyper-hydra.glitch.me/hydra-text.js\")\n\nhydraText.font = \"serif\"\nhydraText.lineWidth = \"2%\"\nstr = \" hydra_! \"\nsolid(1,.2)\n\t.blend(src(o0).scale(1.02).colorama(.02))\n\t.layer(text(str))\n\t.diff(strokeText(str).modulateScale(noise(1,1), .4))\n\t.out()"
+          ]
+        },
+        {
+          "id": "hydra-wrap",
+          "name": "hydra-wrap",
+          "author": "geikha",
+          "description": "Change how Hydra wraps textures, and control the wrapping of source functions such as osc() and noise().",
+          "documentation": "https://github.com/ritchse/hyper-hydra/blob/main/doc/hydra-wrap.md",
+          "thumbnail": "ritchse-hydra-wrap.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-wrap.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-wrap.js\")\n\nhydraWrap.setMirror()\n\nsrc(o0)\n\t.layer(osc().rotate().mask(shape(4,1,0)))\n\t.scale(.5)\n\t.blend(noise(),.2)\n\t.out()"
+          ]
+        },
+        {
+          "id": "hydrated-gradient",
+          "name": "hydrated-gradient",
+          "author": "Joan Queralt",
+          "description": "make gradients with specified colors",
+          "documentation": "https://hydrated.savamala.top/",
+          "thumbnail": "gradient.png",
+          "load": "await loadScript(\"https://hydrated.savamala.top/hydra-gradient.js\")",
+          "examples": [
+            "await loadScript(\"https://hydrated.savamala.top/hydra-gradient.js\")\n\n// Use gradient2 to create a gradient between two colors:\n// gradient2(r0=1,g0=0,b0=,r1=0,g1=0,b1=1,speed=0)\n\ngradient2(1,0,0,0.8,0,0.8,0.2).out()\n\nrender(o0)"
+          ]
+        },
+        {
+          "id": "hydra-shaderpark",
+          "name": "hydra-shaderpark",
+          "author": "emptyflash, Torin Blankensmith and Peter Whidden",
+          "description": "extension to use hydra with Shader Park - A JavaScript library for creating interactive procedural 2D and 3D shaders.",
+          "documentation": "https://shaderpark.com/",
+          "thumbnail": "shader-park.png",
+          "load": "const { sculptToHydraRenderer } = await import(\"https://unpkg.com/shader-park-core/dist/shader-park-core.esm.js\")",
+          "examples": [
+            "const { sculptToHydraRenderer } = await import(\"https://unpkg.com/shader-park-core/dist/shader-park-core.esm.js\")\n\nsculptToHydraRenderer(() => {\n\t\trotateX(time / 5)\n\t\trotateZ(time / 3)\n\t\tdisplace(sin(time), 1, 0)\n\t\tmirrorN(3, 3)\n\t\ttorus(0.8, 0.38 + 0.1 * sin(time))\n\t})\n\t.out(o0)\n\nrender(o0)",
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\n//const script by Torin Blankensmith - Example by Flor de Fuego\nconst {\n\tsculptToHydraRenderer\n} = await import(\"https://unpkg.com/shader-park-core/dist/shader-park-core.esm.js\")\n\nsculptToHydraRenderer(() => {\n\t\tlet scale = 2.0;\n\t\tlet s = getSpace();\n\t\tlet n = 0.3 * noise(scale * s + time/4);\n\t\tcolor(normal.x, normal.y, normal.z);\n\t\tshine(0.9);\n\t\tmetal(.9);\n\t\trotateY(time / 2);\n\t\t//rotateX(time);\n\t\t//grid(2, .1, .1);\n\t\t//union();\n\t\trotateY(-time);\n\t\tsphere(0.3 + n);\n\t})\n\t.out(o0)\n\nsrc(o1)\n\t.layer(src(o0)\n\t\t.luma(0.01, 0)\n\t\t.saturate(0)\n\t\t.mult(osc(130, 0.1, [0,0,2].smooth())\n\t\t.modulate(src(o0))))\n\t.out(o1)\n\nrender(o1)"
+          ]
+        },
+        {
+          "id": "hydra-midi",
+          "name": "hydra-midi",
+          "author": "Arno Schlipf",
+          "description": "midi in hydra",
+          "documentation": "https://github.com/arnoson/hydra-midi",
+          "thumbnail": "hydra-midi.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/npm/hydra-midi@latest/dist/index.js\")",
+          "examples": [
+            "// You can either use `@latest` or load a specific version with, for example, `@0.4.0`.\nawait loadScript(\n  'https://cdn.jsdelivr.net/npm/hydra-midi@latest/dist/index.js'\n)\n\n// Use midi messages from all channels of all inputs.\nawait midi.start({ channel: '*', input: '*' })\n// Show a small midi monitor (similar to hydra's `a.show()`).\nmidi.show()\n\n// Use any note to control the red amount of hydra's `solid()` function.\nsolid(note('*'), 0, 1).out()\n\n// Or, if you are using a midi controller and not a keyboard:\n// Use a control change value to control the red amount.\n// solid(cc(74), 0, 1).out()"
+          ]
+        },
+        {
+          "id": "hydra-strudel",
+          "name": "hydra-strudel",
+          "author": "Olivia Jack, Felix Roos, Ámbar Tenorio",
+          "description": "strudel in hydra",
+          "documentation": "https://github.com/atfornes/Hydra-strudel-extension",
+          "thumbnail": "hydra-strudel.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/atfornes/Hydra-strudel-extension@latest/hydra-strudel.js\")\nawait initHydraStrudel()",
+          "examples": [
+            "// \"Synthesthesia: sharing patterns for a choreographic audio and visual live coding experience\"\n// @by Ámbar Tenorio-Fornés & Olivia Jack\n// @license CC BY\n// @url https://github.com/atfornes/Hydra-strudel-extension\n// ----\n\n// What if we could use the same patterns to produce audio and visuals?\n// The desire was strong, so we developed an extension for the visuals live coding environment [Hydra](https://hydra.ojack.xyz/).\n// This extension is available as a plugin in the development branch of hydra, and can be imported with the following statements:\nawait loadScript(\"https://cdn.jsdelivr.net/gh/atfornes/Hydra-strudel-extension@1/hydra-strudel.js\")\nawait initHydraStrudel()\n\n// Pattern languages are used to produce sound, but also to express graphic elements, like knitting desings.\n// For instance, a pattern expressing 3, 4, 3, 5, 3, 6, 3, 7 can be written as:\npattern = \"3 <4 5 6 7>\"\n// using [tidal mini notation](https://tidalcycles.org/docs/reference/mini_notation/)\n\n// And we could use this pattern to produce triangles, then squares, then triangles and so on:\nshape(P(pattern))\n\t.out(o0)\n\n// However, our goal was not only to use patterns to produce visuals, but to be able to synchronize the  synthesis of audio and visuals, producing \"synthesthesia\".\n// Thus, we can reuse the same pattern to produce sounds. This pattern can also refer to notes in a classical C major scale. With 0 mapped to C, 1 to D, and so on, it would sound like this:\n\nn(pattern)\n\t.scale(\"C:major\")\n\t.play()\n\n// this is already producing some synesthetic experience where notes are linked to shapes, but lets make it better including colors!\n\nsrc(o0)\n\t.color(\n\t\t() => P(pattern)() % 2,\n\t\t() => P(pattern)() % 3,\n\t\t() => P(pattern)() % 5)\n\t.out(o1)\nrender(o1)\n\n\n// and stack some percussion on top of the notes...\npercussionPattern = \"bd sd, hh*2!3 <oh hh>\"\nstack(\n\t\ts(percussionPattern),\n\t\tn(pattern)\n\t\t.scale(\"C:major\")\n\t)\n\t.play()\n\n// we could also add some modulations responding to the bass drum.\nsrc(o1)\n\t.modulate(osc(420),\n\t\t() => .1 * (P(percussionPattern)() === \"bd\")\n\t).out(o2)\n\n// Finally, some scroll and blending can make the visuals glow!\nsrc(o2).blend(src(o2).scrollY(.1,.2))\n.out(o3)\n\nrender()",
+            "await loadScript(\"https://cdn.jsdelivr.net/gh/atfornes/Hydra-strudel-extension@latest/hydra-strudel.js\")\nawait initHydraStrudel()\ns0.initImage(\"https://strudel.tidalcycles.org/icons/strudel_icon.png\")\n\n// Strudel mini-notation pattern\nmyPattern = '0 10 [2 51]*4'.slow(2)\n\n// play the pattern\nnote(myPattern)\n\t.play()\n\n// repeat Strudel logo following the pattern\nsrc(s0)\n\t.repeat(P(myPattern))\n\t.out()\n\n// Stop sound:\n// Ctrl + .\n// or"
+          ]
+        },
+        {
+          "id": "scrawlink-qr-extension",
+          "name": "scrawlink QR extension",
+          "author": "Ámbar Tenorio",
+          "description": "Share your code live with QR codes",
+          "documentation": "https://github.com/Scrawlink/scrawlink-extension/",
+          "thumbnail": "scrawlink.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/Scrawlink/scrawlink-extension@latest/scripts/hydra-extension/hydra-scrawlink.js\")",
+          "examples": [
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\n// floating squares\n// by TACHA~\nawait loadScript(\"https://cdn.jsdelivr.net/gh/Scrawlink/scrawlink-extension@latest/scripts/hydra-extension/hydra-scrawlink.js\")\n\n//change the code to get the QR of current visuals\nshape(4,.21).scroll([.1, .03]. smooth (), [2,.14,.1].fast(.3).smooth()).blend(src(o0).scale(.4)).out(o0)"
+          ]
+        },
+        {
+          "id": "noise-room-audio-effects",
+          "name": "Noise Room (Audio Effects)",
+          "author": "Ámbar Tenorio",
+          "description": "Use and control live audio effects",
+          "documentation": "https://github.com/atfornes/noise-room",
+          "thumbnail": "noise-room.png",
+          "load": "await loadScript(\"https://atfornes.github.io/noise-room/addIframe.js\")",
+          "examples": [
+            "// Noise Room\n// CC-By\n// @By TACHA~\n\nawait loadScript(\"https://atfornes.github.io/noise-room/addIframe.js\")\n\n// Use CTRL + Mouse position over audio effects to control:\n// Effect Mix: x axis\n// Resonance: y axis:\n\na.setSmooth(.68)\nshape(3)\n\t.color([-1.1, 1].smooth(), [.3,0].smooth().fast(.4), .5)\n\t.scale(() => 0.3 + a.fft[0] * 3).out(o0)\n\nsrc(o0).modulate(src(o0).diff(src(o0).repeat([-1,3].smooth())))\n\t.out(o1)\n\nsrc(o1).diff(src(o1).scale(.9)).out(o2)\n\nrender(o2)"
+          ]
+        },
+        {
+          "id": "hydra-superdirt",
+          "name": "hydra-superdirt",
+          "author": "munshkr",
+          "description": "Handle SuperDirt RMS events (envelope follower)",
+          "documentation": "https://github.com/munshkr/hydra-superdirt/blob/main/README.md",
+          "www": "https://github.com/munshkr/hydra-superdirt",
+          "thumbnail": "hydra-superdirt.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/npm/hydra-superdirt@latest\")",
+          "examples": [
+            "await loadScript(\"https://cdn.jsdelivr.net/npm/hydra-superdirt@latest/index.js\")\n\nrmsConnect()\n\nsolid(() => rms(0)).out()"
+          ]
+        },
+        {
+          "id": "hydra-fcs",
+          "name": "Hydra-FCS",
+          "author": "FriendlySpinach",
+          "description": "Algebraic Geometry Inspired Visuals",
+          "documentation": "https://github.com/ymaltsman/Hydra-FCS/tree/main",
+          "thumbnail": "FCS.png",
+          "load": "await loadScript(\"https://cdn.statically.io/gh/ymaltsman/Hydra-FCS/3449358/HydraFCS.js\")",
+          "examples": [
+            "await loadScript(\"https://cdn.statically.io/gh/ymaltsman/Hydra-FCS/3449358/HydraFCS.js\")\n\niCardioid(1, .2) //implicit curves are source texture,\n\t.pNephroid( //parametric curves take implicit curves as input and modulate existing textures\n  \t\t\tiDFolium(2, .2, 3),\n  .2)\n\t.pSpiral(\n  \t\tiAstroid()\n  )\n\t.color( //implicit curves generate black/white textures, but you can map to any other color\n  \t[.7, .2],\n    [.3, 1, .5],\n  \t[.2, 1, 1, .2])\n.out()",
+            "await loadScript(\"https://cdn.statically.io/gh/ymaltsman/Hydra-FCS/3449358/HydraFCS.js\")\n\n//this is the complicated example, to see simpler examples check out the docs\npTorus(1, //parametric surfaces (e.g pTorus, pSphere, pSteiner) are source textures\n       [.02, 2, .2], //in Hydra, arrays cycle between values\n       [.3, 1, .1, .1]) //having multiple arrays of different lengths gives us polyrhythmic visuals\n\n  .pCircle( //parametric curves take textures as input (in particular implicit curves) and modulate the existing texture\n      iSpiral(2) //implicit curves are source textures\n\n\t)\n\t.ipSphere( //inverse parametric surfaces also modulate textures, but are meant to take parametric surfaces as input\n  \t\tpMobiusStrip(\n          [.1, 2, .3, 1],\n          [.1, .5]\n        ) //for parametric surfaces and implicit curves, 1st parameter is frequency, others are params of the underlying equation\n  \t\t.hpTorus( //hyperparametric surfaces also take parametric surfaces as input and modulate existing textures\n      \t\tpSteiner(.1, .1),\n      \t\t.5\n    \t)\n  \t)\n\t.iCube() //implicit surfaces map from RGB to greyscale\n\n    .out()"
+          ]
+        },
+        {
+          "id": "hydra-vertex",
+          "name": "hydra-vertex",
+          "author": "Jamie Faye Fenton",
+          "description": "3D vertex shader extension - geometry primitives, transforms, lighting, model loading (GLB/OBJ), skeletal animation, sprite sheets",
+          "documentation": "https://github.com/jff-fentonia/hydra-synth/tree/vertex-shader-extension/extensions/vertex",
+          "thumbnail": "hydra-vertex.svg",
+          "load": "await import(\"https://www.fentonia.com/hydra-extensions/vertex/index.js\").then(m => m.install(window.hydraSynth))",
+          "examples": [
+            "await import('https://www.fentonia.com/hydra-extensions/vertex/index.js').then(m => m.install(window.hydraSynth))\n\nosc(10, 0.1, 1).diffuse(0, 1, 0).out(o0, sphere().perspective(60).rotateY(() => time))",
+            "await import('https://www.fentonia.com/hydra-extensions/vertex/index.js').then(m => m.install(window.hydraSynth))\n\nosc(10).diffuse(0, 1, 0).out(o0, cube(0.1).grid(3, 3, 3, 0.3).perspective(60).rotateY(() => time))"
+          ]
+        },
+        {
+          "id": "hydra-datamosh",
+          "name": "hydra-datamosh",
+          "author": "emptyflash",
+          "description": "Apply datamosh effects to sources and outputs using WebCodecs",
+          "documentation": "https://github.com/emptyflash/hydra-datamosh/blob/main/README.md",
+          "www": "https://github.com/emptyflash/hydra-datamosh",
+          "thumbnail": "moshed_data.png",
+          "load": "const { datamosh } = await import(\"https://emptyfla.sh/hydra-datamosh/datamosh.js\")",
+          "examples": [
+            "const { datamosh } = await import(\"https://emptyfla.sh/hydra-datamosh/datamosh.js\")\nawait s0.initVideo('https://content.jwplatform.com/videos/N4X1NkIR-1hon4Bsu.mp4')\nconst newSource = await datamosh(s0)\nsrc(newSource).out()",
+            "const { datamosh } = await import(\"https://emptyfla.sh/hydra-datamosh/datamosh.js\")\nconst newSource = await datamosh((h) => h.osc().out())\nsrc(newSource).out()"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "libraries",
+      "title": "External libraries",
+      "entries": [
+        {
+          "id": "p5-js",
+          "name": "p5.js",
+          "author": "Lauren Lee McCarthy + community",
+          "description": "JavaScript library for creative coding, with a focus on making coding accessible and inclusive for artists, designers, educators, beginners, and anyone else! (automatically loaded into hydra editor)",
+          "documentation": "https://github.com/hydra-synth/hydra#using-p5js-with-hydra",
+          "www": "https://p5js.org/",
+          "thumbnail": "p5-icon.png",
+          "examples": [
+            "// Initialize a new p5 instance It is only necessary to call this once\np5 = new P5() // {width: window.innerWidth, height:window.innerHeight, mode: 'P2D'}\n\n// draw a rectangle at point 300, 100\np5.rect(300, 100, 100, 100)\n\n// Note that P5 runs in instance mode, so all functions need to start with the variable where P5 was initialized (in this case p5)\n// reference for P5: https://P5js.org/reference/\n// explanation of instance mode: https://github.com/processing/P5.js/wiki/Global-and-instance-mode\n\n// When live coding, the \"setup()\" function of P5.js has basically no use; anything that you would have called in setup you can just call outside of any function.\n\np5.clear()\n\nfor(var i = 0; i < 100; i++){\n  p5.fill(i*10, i%30, 255)\n  p5.rect(i*20, 200, 10,200)\n}\n\n// To live code animations, you can redefine the draw function of P5 as follows:\n// (a rectangle that follows the mouse)\np5.draw = () => {\n  p5.fill(p5.mouseX/5, p5.mouseY/5, 255, 100)\n  p5.rect(p5.mouseX, p5.mouseY, 30, 150)\n}\n\n// To use P5 as an input to hydra, simply use the canvas as a source:\ns0.init({src: p5.canvas})\n\n// Then render the canvas\nsrc(s0).repeat().out()",
+            "//osc() graffiti\n//Draw with the mouse and erase with the mouse click\n//by flor de fuego\n//flordefuego.github.io\n\np = new P5() //comment this line after using once\n\np.draw = () => {\n\tp.noStroke();\n\tp.ellipse(p.mouseX, p.mouseY, Math.sin(time) * 60 + 10)\n}\n\np.mousePressed = () => {\n\tp.clear();\n}\n\np.hide()\n\n\ns0.init({\n\tsrc: p.canvas\n})\n\n\nsolid(0.3, 0.1, 0)\n.mult(shape(4,0.8,0).repeat(5,10,0.5))\n.add(src(s0).scrollX(0.01),-0.5)\n\t.layer(src(s0)\n\t\t.mult(osc()\n\t\t\t.modulate(s0)).modulate(noise(200), 0.01))\n\t.blend(o0, 0.8)\n\t.out()",
+            "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\n//flor de fuego - loading 3D model\np5 = new P5({mode: 'WEBGL'}) //loads p5js library, comment this line after using it once\np5.hide() //hide p5js canvas.\n\n//load obj file\nlet mushroom = p5.loadModel('https://raw.githubusercontent.com/flordefuego/test_to_upload_stuff/main/hongo.obj', true);\n\n//initialize p5js canvas as a texture for using it in Hydra\ns0.init({ src: p5.canvas } )\n\n//loads with sX the source in Hydra code\nosc().layer(src(s0)).out()\n\n//p5js script\np5.draw = () => {\n  p5.background(0, 0, 0, 0);\n  p5.push();\n  p5.scale(4);\n  p5.rotateX(time * -0.5);\n  p5.normalMaterial();\n  p5.model(mushroom);\n  p5.pop();\n  p5.scale(3);\n  p5.rotateX(time * 0.1);\n  p5.rotateY(time * 0.1);\n  p5.rotateZ(time * 0.1);\n  p5.ambientLight(180);\n  p5.directionalLight(255,80,0);\n  p5.specularMaterial(255,0,0);\n  p5.noStroke();\n  p5.translate(50,10,0);\n  p5.model(mushroom);\n}"
+          ]
+        },
+        {
+          "id": "tone-js",
+          "name": "Tone.js",
+          "author": "Yotam Mann",
+          "description": "Web Audio framework for creating interactive music in the browser",
+          "documentation": "https://tonejs.github.io/docs/14.7.77/index.html",
+          "www": "https://tonejs.github.io/",
+          "thumbnail": "tone-js.png",
+          "load": "await loadScript(\"https://unpkg.com/tone\")",
+          "examples": [
+            "await loadScript(\"https://unpkg.com/tone\")\n\nsynth = new Tone.Synth().toDestination();\nsynth.triggerAttackRelease(\"C4\", \"8n\");",
+            "//el tiempo del agua\n//flor de fuego\n//flordefuego.github.io\n\nawait loadScript(\"https://unpkg.com/tone\")\n\n//sound from https://freesound.org/people/muy2149972/sounds/586423/\nconst player = new Tone.Player(\"https://cdn.freesound.org/previews/586/586423_12834859-lq.mp3\").toDestination();\n// play as soon as the buffer is loaded\nplayer.autostart = true;\n\nosc(10,-0.1).blend(solid(0,0,1),0.2).color(0.4,0.8,1).kaleid(999).modulate(noise(100),0.01).modulate(o0).out()"
+          ]
+        },
+        {
+          "id": "three-js",
+          "name": "Three.js",
+          "author": "mr.doob",
+          "description": "JavaScript 3D library",
+          "documentation": "https://threejs.org/docs/index.html#manual/en/introduction/Creating-a-scene",
+          "thumbnail": "three-js.png",
+          "load": "await import(\"https://unpkg.com/three@0.163.0/build/three.module.js\")",
+          "examples": [
+            "//Three.js Basic Example by mr.doob and Flor de Fuego\nconst THREE = await import(\"https://unpkg.com/three@0.163.0/build/three.module.js\")\n\nscene = new THREE.Scene()\ncamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000)\n\nrenderer = new THREE.WebGLRenderer({alpha:true}) //Three.js background transparent\nrenderer.setSize(width, height)\ngeometry = new THREE.IcosahedronGeometry();\nmaterial = new THREE.MeshNormalMaterial()\nicosahedron = new THREE.Mesh(geometry, material);\nscene.add(icosahedron)\ncamera.position.z = 1.8\n\n// 'update' is a reserved function that will be run every time the main hydra rendering context is updated\nupdate = () => {\n\n\ticosahedron.rotation.x += 0.01;\n\ticosahedron.rotation.y += 0.01;\n  \ticosahedron.scale.set(mouse.x/innerWidth,mouse.y/innerHeight,1) //resize x & y with Hydra mouse.x and mouse.y function\n\trenderer.render(scene, camera);\n}\n\ns0.init({\n\tsrc: renderer.domElement\n})\n\nsrc(o0)\n\t.layer(src(s0).hue(()=>time*0.2))\n\t.out()"
+          ]
+        },
+        {
+          "id": "bitfolly",
+          "name": "bitfolly",
+          "author": "emptyflash",
+          "description": "Generate bitfield patterns in hydra with bitfolly",
+          "documentation": "https://github.com/emptyflash/bitfolly/blob/main/README.md",
+          "www": "https://emptyfla.sh/bitfolly",
+          "thumbnail": "emptyflash-bitfolly.png",
+          "load": "await import(\"https://emptyfla.sh/bitfolly/bundle-global.js\")\nwindow.bitfolly = window.bitfolly || new Bitfolly(() => a.fft)\ns0.init({\nsrc: bitfolly.canvas\n})",
+          "examples": [
+            "await import(\"https://emptyfla.sh/bitfolly/bundle-global.js\")\nwindow.bitfolly = window.bitfolly || new Bitfolly(() => a.fft)\nbitfolly.update(\"Math.tan(x|y^t/30)*10\")\ns0.init({\n    src: bitfolly.canvas\n})\nsrc(s0)\n\t.diff(src(o0).scale(.995))\n    .out()"
+          ]
+        },
+        {
+          "id": "bl4st",
+          "name": "bl4st",
+          "author": "emptyflash",
+          "description": "Fractal flam3s in the browser with bl4st and hydra",
+          "documentation": "https://github.com/emptyflash/bl4st/blob/main/README.md",
+          "www": "https://emptyfla.sh/bl4st",
+          "thumbnail": "emptyflash-bl4st.png",
+          "load": "await import(\"https://emptyfla.sh/bl4st/bundle-global.js\")\nflameEngine.start()\ns0.init({\nsrc: flameEngine.canvas\n})",
+          "examples": [
+            "await import(\"https://emptyfla.sh/bl4st/bundle-global.js\")\n\nflameEngine.setConfig(\n\tflame()\n\t.colorful(.7)\n\t.mapExposure(2)\n\t.addTransform(\n\t\ttransform()\n\t\t.hyperbolic()\n\t\t.rotateX()\n\t\t.build()\n\t)\n\t.addTransform(\n\t\ttransform()\n\t\t.fisheye()\n\t\t.rotateY()\n\t\t.build()\n\t)\n\t.addTransform(\n\t\ttransform()\n\t\t.fisheye()\n\t\t.rotateO()\n\t\t.build()\n\t)\n)\n\nflameEngine.start()\n\ns0.init({\n\tsrc: flameEngine.canvas\n})\n\nsrc(o0)\n\t.layer(\n\t\tsrc(s0)\n\t\t.luma())\n\t.scale(1.002)\n\t.modulateRotate(noise(1), .01)\n\t.out()"
+          ]
+        },
+        {
+          "id": "total-serialism",
+          "name": "Total Serialism",
+          "author": "Timo Hoogland",
+          "description": "A toolbox full of methods for procedurally generating and transforming arrays",
+          "documentation": "https://tmhglnd.github.io/total-serialism",
+          "thumbnail": "totalSerialism.png",
+          "load": "await loadScript(\"https://cdn.jsdelivr.net/npm/total-serialism@latest/build/ts.es5.min.js\")\nconst TS = TotalSerialism\nObject.assign(window, TS.Generative, TS.Algorithmic, TS.Stochastic, TS.Transform, TS.Utility)",
+          "examples": [
+            "// Total Serialism - a toolbox full of methods for procedurally generating and transforming arrays\n// by Timo Hoogland, www.timohoogland.com, @tmhglnd\n// Example 1: Basics\n\nawait loadScript(\"https://cdn.jsdelivr.net/npm/total-serialism@latest/build/ts.es5.min.js\")\n// visit https://tmhglnd.github.io/total-serialism for documentation and examples\n\n// include the TotalSerialism Library in TS\nconst TS = TotalSerialism;\n// assign some of the libraries to the global namespace\n// otherwise you have to type for instance TS.Generative.*\nObject.assign(window, TS.Generative, TS.Stochastic, TS.Transform, TS.Utility);\n\nbpm = 100\nspeed = 1\n\n// an array with red brightness values from a cosine wave\n// wrap between 0 and 1 (a cosine goes between -1 and 1)\nred = wrap(cosineF(32), 0, 1)\n// an array with random green brightness values between 0 and 1\n// randomly generated values are different every time you evaluate\ngreen = randomF(32)\n// we can also use some of the Utility functions to work with time instead!\n// here the time is folded between 0 and 1 and uses as blue brightness\nblue = () => fold(time, 0, 1)\n// log the content of the arrays to the console\nconsole.log(red)\nconsole.log(green)\n\n// noise, subtracted with a solid, in which we change the Red, Green and Blue channels\nnoise(2).diff( solid(red.smooth(), green.fast(0.5), blue )).out()\n\n// The functions can also be used in-line, if you want to save some time/space:\n// solid(wrap(cosineF(32), 0, 1).smooth(), randomF(32).fast(2), blue).out()",
+            "// Total Serialism - a toolbox full of methods for procedurally generating and transforming arrays\n// by Timo Hoogland, www.timohoogland.com, @tmhglnd\n// Example 2: Advanced\n\nawait loadScript(\"https://cdn.jsdelivr.net/npm/total-serialism@latest/build/ts.es5.min.js\")\n// visit https://tmhglnd.github.io/total-serialism for documentation and examples\n\n// include the TotalSerialism Library in global namespace\nconst TS = TotalSerialism;\nObject.assign(window, TS.Generative, TS.Stochastic, TS.Transform);\n\nbpm = 100\nspeed = 0.5\n\n// generate some color values for the oscillator\noscColors = spread(8)\n// some random rotation speeds between 0-1\nrotSpeed = randomF(8)\n// choose randomly a few kaleidoscope divisions\nkalDivs = choose(16, [2, 4, 6])\n\n// uncomment to log the content of the arrays to the console\n// console.log(oscColors)\n// console.log(rotSpeed)\n// console.log(kalDivs)\n\nosc(10, 1, oscColors)\n  .rotate(0, rotSpeed.fast(2))\n  .kaleid(kalDivs).out()\n\n// The functions can also be used in-line, if you want to save some time/space:\n// osc(10, 1, spread(8))\n//   .rotate(0, randomF(8).fast(2))\n//   .kaleid(choose(16, [2, 4, 6]).out()",
+            "// Total Serialism - a toolbox full of methods for procedurally generating and transforming arrays\n// by Timo Hoogland, www.timohoogland.com, @tmhglnd\n// Example 3 : Total Serialism with P5\n\nawait loadScript(\"https://cdn.jsdelivr.net/npm/total-serialism@latest/build/ts.es5.min.js\")\n// visit https://tmhglnd.github.io/total-serialism for documentation and examples\n\n// include the TotalSerialism Library in the ts namespace\nconst ts = TotalSerialism;\nObject.assign(ts, ts.Generative, ts.Stochastic, ts.Transform, ts.Utility);\n\n// Initialize a new p5 instance It is only necessary to call this once\np5 = new P5() // comment this after evaluating\np5.hide()\n\n// The number of circles\nnum = 100\n// Generate the range in which the circles move\nrange = p5.width/4\n// Generate some random sizes for all circles\nsizes = ts.random(num, 30, 200)\n\n// The P5 draw loop\np5.draw = () => {\n  \tp5.background(0)\n  \tp5.stroke('white')\n  \tp5.strokeWeight(2)\n\tp5.colorMode(p5.HSB)\n    p5.translate(p5.width/2, p5.height/2)\n\n  \t// a sinewave for Xposition of every circle, moving the phase with the framecount\n\tposX = ts.sineF(num, 1.31, -range, range, p5.frameCount/123)\n    // a cosinewave for Y-position of every circle, also moving the phase at a different speed\n  \tposY = ts.cosineF(num, 0.73, -range, range, p5.frameCount/213)\n    // the colors are hue values 0-num, slowly incrementing at framerate, wrapped between 0-360\n  \thue = ts.wrap(ts.add(ts.spread(num), p5.frameCount), 0, 360)\n\n  \t// for loop to iterate over all the array values and draw\n  \tfor (let i in posX){\n      p5.fill(hue[i], 150, 150)\n      p5.circle(posX[i], posY[i], sizes[i])\n    }\n}\n\n// To use P5 as an input to hydra, simply use the canvas as a source:\ns0.init({src: p5.canvas})\n\n// Then render the canvas\nsrc(s0).modulateRepeat(noise(1, 0.2), 2, 1).out()",
+            "// Total Serialism by Timo Hoogland - Example by Flor de Fuego\n\nawait loadScript(\"https://cdn.jsdelivr.net/npm/total-serialism@latest/build/ts.es5.min.js\")\n// visit https://tmhglnd.github.io/total-serialism for documentation and examples\n\nconst Rand = TotalSerialism.Stochastic;\nconst r = Rand.shuffle([1,0.5,0.6,.2,-1]).ease('easeInOutQuad');\nconst g = Rand.shuffle([1,0.5,-0.6,0.8,-1]).ease('easeInOutQuad');\nconst b = Rand.shuffle([1,0.5,0.6,2,-1]).ease('easeInOutQuad');\n\nosc(10,0.1,0).color(r,g,b).mult(noise(3))\n.add(src(o0).scrollX(0.1),0.8)\n.hue(0.01).out()"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "examples",
+      "title": "Examples",
+      "entries": [
+        {
+          "id": "webcam",
+          "name": "webcam",
+          "author": "",
+          "description": "use the camera as a source",
+          "thumbnail": "example-webcam.png",
+          "examples": [
+            "s0.initCam() //initialize webcam as external source 's0'\nsrc(s0).out() // use external source 's0' inside Hydra",
+            "s0.initCam()\nsrc(s0).color(-1, 1).out()"
+          ]
+        }
+      ]
+    }
+  ]
+}

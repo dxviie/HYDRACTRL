@@ -975,6 +975,112 @@ select option {
   color: var(--color-text-secondary);
 }
 
+/* hydra's community extensions, under its functions in the same tree */
+.doc-divider {
+  margin: 8px 8px 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(var(--color-bg-tertiary-rgb), 0.9);
+  font: 600 10px var(--font-ui, inherit);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.doc-swatch.community {
+  border: 1px solid var(--color-text-secondary);
+}
+
+.doc-tree .doc-ext {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-ext-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 0 6px;
+}
+
+/* A tile of the entry's own color, with its picture on top once it loads */
+.doc-ext-thumb {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  font: 600 22px var(--font-code);
+  color: #fff;
+  border-radius: 3px;
+}
+
+.doc-ext-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.doc-ext-about {
+  min-width: 0;
+}
+
+.doc-ext-name {
+  font: 600 15px var(--font-code);
+  overflow-wrap: anywhere;
+}
+
+.doc-ext-by {
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+}
+
+.doc-ext-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 4px;
+  font: 12px var(--font-code);
+}
+
+/* What we know about an entry ourselves: what it needs, or that it doesn't work here yet */
+.doc-ext-note {
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 9px;
+}
+
+.doc-ext-note.broken {
+  border-color: var(--color-error);
+}
+
+.doc-load {
+  cursor: default;
+}
+
+/* An extension's example runs in a frame of its own, which fills the preview */
+.doc-preview-sandbox {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.doc-preview-frame-sandbox {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
 .doc-detail {
   flex: 1;
   min-width: 0;
@@ -1219,6 +1325,8 @@ select option {
   font-variant-ligatures: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* hydra's own examples indent with tabs */
+  tab-size: 2;
   background: rgba(0, 0, 0, 0.2);
   cursor: text;
   user-select: text;
@@ -1794,7 +1902,9 @@ html {
   color: var(--color-on-accent, #fff);
 }
 
-/* The SYSTEM panel's button that shows and hides the widget */
+/* The SYSTEM panel's buttons that show and hide the widget, and open the
+   docs on hydra's extensions */
+.extensions-toggle,
 .tempo-toggle {
   display: flex;
   align-items: center;
@@ -1809,6 +1919,8 @@ html {
   cursor: pointer;
 }
 
+.extensions-toggle:hover,
+.extensions-toggle.is-active,
 .tempo-toggle:hover,
 .tempo-toggle.is-active {
   opacity: 1;
