@@ -996,6 +996,14 @@ select option {
   text-overflow: ellipsis;
 }
 
+.doc-tree .doc-ext.found {
+  color: var(--color-text-primary);
+}
+
+.doc-tree .doc-ext-hit {
+  padding-left: 50px;
+}
+
 .doc-ext-head {
   display: flex;
   align-items: flex-start;
@@ -1045,6 +1053,110 @@ select option {
   gap: 2px 12px;
   margin-top: 4px;
   font: 12px var(--font-code);
+}
+
+/* The functions an extension adds: a row each, under hydra's own categories.
+   The one picked has its buttons; the others say which example uses them. */
+.doc-ext-functions {
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-ext-functions [hidden] {
+  display: none;
+}
+
+.doc-ext-fn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+  color: var(--color-text-secondary);
+}
+
+.doc-ext-fn-group .doc-count {
+  margin-left: 0;
+}
+
+.doc-ext-fn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  padding-right: 4px;
+  border-radius: 3px;
+}
+
+.doc-ext-fn:hover {
+  background: rgba(var(--color-contrast-rgb, 255, 255, 255), 0.07);
+}
+
+.doc-ext-fn.selected {
+  background: rgba(144, 0, 255, 0.28);
+  box-shadow: inset 2px 0 var(--color-accent, #9000ff);
+}
+
+.doc-ext-fn-call {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0 2px 8px;
+  font: 12px var(--font-code);
+  font-variant-ligatures: none;
+  color: var(--color-text-primary);
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.doc-ext-fn-call:hover {
+  background: none;
+  transform: none;
+}
+
+.doc-ext-fn-name {
+  font-weight: 600;
+}
+
+.doc-ext-fn .doc-example-needs,
+.doc-ext-fn-example {
+  flex: none;
+  white-space: nowrap;
+}
+
+.doc-ext-fn .doc-ext-fn-example {
+  font: 11px var(--font-code);
+  color: var(--color-text-secondary);
+}
+
+.doc-ext-fn .doc-example-actions,
+.doc-ext-fn.selected .doc-ext-fn-example {
+  display: none;
+}
+
+.doc-ext-fn.selected .doc-example-actions {
+  display: flex;
+}
+
+.doc-ext-fn .doc-ext-fn-example:hover {
+  color: var(--color-text-primary);
+}
+
+.doc-ext-fn-more {
+  margin: 4px 0 0 8px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.doc-ext-fn-all {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 8px;
+}
+
+.doc-example.pointed {
+  border-color: var(--color-text-primary);
 }
 
 /* What we know about an entry ourselves: what it needs, or that it doesn't work here yet */

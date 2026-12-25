@@ -9,7 +9,9 @@ import {
   examplesOfEntry,
   filterGroups,
   findEntry,
+  functionKey,
   loadLinesChange,
+  matchingFunctions,
   scriptHosts,
   scriptUrls,
   thumbnailUrl,
@@ -173,6 +175,25 @@ describe("what the panel shows", () => {
     expect(names("camera")).toEqual(["webcam"]);
     expect(filterGroups(catalog, "camera").map((group) => group.key)).toEqual(["examples"]);
     expect(names("zzz")).toEqual([]);
+  });
+
+  test("finds an entry by its functions, and a function by its key", () => {
+    const withFunctions = structuredClone(catalog);
+    const entry = withFunctions.groups[0].entries[0];
+    entry.functions = [
+      { name: "sepia", kind: "chain" },
+      { name: "colreflect", kind: "chain" },
+    ];
+    expect(filterGroups(withFunctions, "sepi")[0].entries).toEqual([entry]);
+    expect(matchingFunctions(entry, "REFL").map((fn) => fn.name)).toEqual(["colreflect"]);
+    expect(matchingFunctions(entry, " ")).toEqual([]);
+    const key = functionKey(entry.id, "sepia");
+    expect(findEntry(withFunctions, key).fn).toBe(entry.functions[0]);
+    // One that is gone still leads to its extension
+    expect(findEntry(withFunctions, functionKey(entry.id, "gone"))).toEqual({
+      entry,
+      group: withFunctions.groups[0],
+    });
   });
 
   test("takes thumbnails from the commit the snapshot was taken at", () => {

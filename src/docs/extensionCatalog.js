@@ -4,8 +4,9 @@
  * The list is hydra's own (github.com/hydra-synth/hydra-extensions, the one
  * its editor shows), kept in the repository as a snapshot of one upstream
  * commit: `src/data/hydra-extensions.json`, written by
- * `scripts/update-extensions.js` with `buildCatalog`. What we know about an
- * entry ourselves, such as that it needs SuperDirt, is in
+ * `scripts/update-extensions.js` with `buildCatalog`. The
+ * functions each extension adds are recorded into it (`extensionFunctions.js`).
+ * What we know about an entry ourselves, such as that it needs SuperDirt, is in
  * `src/data/hydra-extensions-notes.json`, which a new snapshot leaves alone.
  *
  * No DOM here, so it is tested on its own.
@@ -148,20 +149,38 @@ export function entryKey(id) {
   return `${ENTRY_PREFIX}${id}`;
 }
 
-/** The entry a selection key names, as `{ entry, group }`, or null. */
+/** The key of one of an entry's functions: `ext:color-manipulation#sepia`. */
+export function functionKey(id, name) {
+  return `${entryKey(id)}#${name}`;
+}
+
+/**
+ * The entry a selection key names, as `{ entry, group }`, with `fn` when the
+ * key names one of its functions too; or null.
+ */
 export function findEntry(catalog, key) {
   if (typeof key !== "string" || !key.startsWith(ENTRY_PREFIX)) return null;
-  const id = key.slice(ENTRY_PREFIX.length);
+  const [id, name] = key.slice(ENTRY_PREFIX.length).split("#");
   for (const group of catalog.groups) {
     const entry = group.entries.find((candidate) => candidate.id === id);
-    if (entry) return { entry, group };
+    if (!entry) continue;
+    const fn = entry.functions?.find((candidate) => candidate.name === name);
+    return fn ? { entry, group, fn } : { entry, group };
   }
   return null;
 }
 
+/** An entry's functions whose name contains `query`; none for an empty one. */
+export function matchingFunctions(entry, query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  return (entry.functions ?? []).filter(({ name }) => name.toLowerCase().includes(needle));
+}
+
 /**
  * The groups narrowed to entries whose name, author or description contains
- * `query` (any case). An empty query keeps everything; empty groups go.
+ * `query` (any case), or that have a function whose name does. An empty query
+ * keeps everything; empty groups go.
  */
 export function filterGroups(catalog, query) {
   const needle = query.trim().toLowerCase();
@@ -169,10 +188,12 @@ export function filterGroups(catalog, query) {
     .map((group) => ({
       ...group,
       entries: needle
-        ? group.entries.filter((entry) =>
-            [entry.name, entry.author, entry.description].some((field) =>
-              field.toLowerCase().includes(needle),
-            ),
+        ? group.entries.filter(
+            (entry) =>
+              matchingFunctions(entry, needle).length > 0 ||
+              [entry.name, entry.author, entry.description].some((field) =>
+                field.toLowerCase().includes(needle),
+              ),
           )
         : group.entries,
     }))

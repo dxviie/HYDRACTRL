@@ -2,13 +2,15 @@
  * The docs panel's page for one of hydra's community extensions (or external
  * libraries, or example groups): who made it and where its docs are, the
  * lines that load it with buttons to put them into the sketch or the setup
- * code, and its examples, to run in the sandboxed preview, insert or copy.
+ * code, the functions it adds (docs/extensionFunctions.js), and its examples,
+ * to run in the sandboxed preview, insert or copy.
  *
  * Nothing of an extension runs until run is pressed: its code comes from the
  * author's server, and the preview frame (docs/extensionPreview.js) is where
  * it runs, never the interface.
  */
 import { examplesOfEntry, scriptHosts, thumbnailUrl } from "./extensionCatalog.js";
+import { argsOf, callOf, exampleUsing, groupFunctions, prefixOf } from "./extensionFunctions.js";
 import { createExtensionPreview } from "./extensionPreview.js";
 import { NEEDS, actionButton, copyButton, el, flash } from "./panelDom.js";
 
@@ -27,6 +29,11 @@ const DEVICE_NAMES = {
   midi: "MIDI",
 };
 
+// A list of functions longer than FOLD_ABOVE shows FOLDED of them, and a
+// button for the rest
+const FOLD_ABOVE = 20;
+const FOLDED = 16;
+
 /** What the tile says without a picture: the first letter or digit of the name. */
 export function tileLetter(name) {
   return (name.replace(/^hydra[-\s]*/i, "").match(/[a-z0-9]/i)?.[0] ?? "?").toUpperCase();
@@ -36,12 +43,26 @@ export function tileLetter(name) {
  * @param {object} options
  * @param {object} options.catalog - `src/data/hydra-extensions.json`.
  * @param {object} options.notes - `src/data/hydra-extensions-notes.json`.
+ * @param {object} options.categories - hydra's own, from
+ *   `src/data/hydra-functions.json`: what the functions are listed under.
  * @param {(code: string) => void} [options.insert] - Put code into the open tab.
+ * @param {(call: string) => void} [options.insertCall] - Put a call where the
+ *   cursor is, in the middle of a chain as well.
+ * @param {(name: string | null) => void} [options.onFunction] - Told which of
+ *   the functions was picked on the page, or null when none is any more.
  * @param {(tab: "main" | "setup", load: string) => boolean} [options.addLoadLines] -
  *   Put load lines on top of the sketch or the setup code; false when they
  *   are there already.
  */
-export function createExtensionView({ catalog, notes = {}, insert, addLoadLines }) {
+export function createExtensionView({
+  catalog,
+  notes = {},
+  categories = {},
+  insert,
+  insertCall,
+  addLoadLines,
+  onFunction = () => {},
+}) {
   const caption = el("span", "doc-preview-caption");
   let root = null;
   let examples = [];
@@ -198,6 +219,113 @@ export function createExtensionView({ catalog, notes = {}, insert, addLoadLines 
     return card;
   }
 
+  /** Light up one function's row (null for none), with its buttons. */
+  function markFunction(name) {
+    for (const row of root?.querySelectorAll(".doc-ext-fn") ?? []) {
+      const picked = row.dataset.name === name;
+      row.classList.toggle("selected", picked);
+      row.querySelector(".doc-ext-fn-call").setAttribute("aria-pressed", String(picked));
+    }
+  }
+
+  /** Bring example `index` into view, and light it up for a moment. */
+  function showExample(index) {
+    const card = root?.querySelector(`.doc-example[data-example="${index}"]`);
+    if (!card) return;
+    card.scrollIntoView({ block: "nearest" });
+    card.classList.add("pointed");
+    setTimeout(() => card.classList.remove("pointed"), 1200);
+  }
+
+  function renderFunction(entry, fn) {
+    const row = el("div", "doc-ext-fn");
+    row.dataset.name = fn.name;
+    // The call is the button that picks the row, which shows the row's own
+    const call = el("button", "doc-ext-fn-call");
+    call.type = "button";
+    call.append(
+      el("span", "doc-sig-args", prefixOf(fn)),
+      el("span", "doc-ext-fn-name", fn.name),
+      el("span", "doc-sig-args", `(${argsOf(fn)})`),
+    );
+    call.addEventListener("click", () => {
+      const name = row.classList.contains("selected") ? null : fn.name;
+      markFunction(name);
+      onFunction(name);
+    });
+    row.append(call);
+    if (Object.values(categories).some(({ functions }) => functions.includes(fn.name))) {
+      const tag = el("span", "doc-example-needs", "replaces hydra's");
+      tag.title = `Once a sketch has loaded it, ${fn.name} is this one, until the page is reloaded`;
+      row.append(tag);
+    }
+    const index = exampleUsing(entry, fn);
+    if (index >= 0) {
+      const link = el("button", "doc-link doc-ext-fn-example", `in example ${index + 1}`);
+      link.type = "button";
+      link.addEventListener("click", () => showExample(index));
+      row.append(link);
+    }
+    const actions = el("span", "doc-example-actions");
+    if (insertCall) {
+      const title = "Put it at the cursor (the sketch has to load the extension)";
+      actions.append(
+        actionButton("insert", title, (button) => {
+          insertCall(callOf(fn));
+          flash(button, "inserted");
+        }),
+      );
+    }
+    actions.append(copyButton(callOf(fn), "Copy the call"));
+    row.append(actions);
+    return row;
+  }
+
+  function renderFunctions(entry, picked) {
+    const list = el("div", "doc-ext-functions");
+    const rows = [];
+    for (const { title, color, functions } of groupFunctions(entry, categories)) {
+      const head = el("div", "doc-ext-fn-group");
+      const swatch = el("i", "doc-swatch");
+      if (color) swatch.style.background = color;
+      else swatch.classList.add("community");
+      head.append(swatch, el("span", "", title), el("span", "doc-count", `${functions.length}`));
+      const own = functions.map((fn) => renderFunction(entry, fn));
+      rows.push(...own.map((row) => ({ row, head })));
+      list.append(head, ...own);
+    }
+    if (entry.functions.some((fn) => !fn.params)) {
+      const text = "(…): the extension doesn't say its parameters, see its own docs";
+      list.append(el("div", "doc-ext-fn-more", text));
+    }
+
+    const folds = rows.length > FOLD_ABOVE;
+    const fold = (folded) => {
+      const shown = new Set(rows.slice(0, folded ? FOLDED : rows.length).map(({ head }) => head));
+      rows.forEach(({ row, head }, index) => {
+        row.hidden = folded && index >= FOLDED;
+        head.hidden = !shown.has(head);
+      });
+    };
+    if (folds) {
+      let folded = !rows.slice(FOLDED).some(({ row }) => row.dataset.name === picked);
+      const more = el("button", "doc-action doc-ext-fn-all");
+      more.type = "button";
+      const say = () => {
+        fold(folded);
+        more.textContent = folded ? `show all ${rows.length}` : "show fewer";
+        more.setAttribute("aria-expanded", String(!folded));
+      };
+      more.addEventListener("click", () => {
+        folded = !folded;
+        say();
+      });
+      say();
+      list.append(more);
+    }
+    return list;
+  }
+
   function renderExample(example, index, broken) {
     const card = el("div", "doc-example");
     card.dataset.example = String(index);
@@ -224,8 +352,8 @@ export function createExtensionView({ catalog, notes = {}, insert, addLoadLines 
     return card;
   }
 
-  /** Fill the panel's detail pane with an entry's page. */
-  function render(detail, { entry, group }) {
+  /** Fill the panel's detail pane with an entry's page, one function (`fn`) lit up. */
+  function render(detail, { entry, group, fn }) {
     stop();
     root = detail;
     examples = examplesOfEntry(entry);
@@ -243,8 +371,27 @@ export function createExtensionView({ catalog, notes = {}, insert, addLoadLines 
       detail.append(tag);
     }
     if (entry.load) detail.append(renderLoad(entry, broken));
+    if (entry.functions?.length) {
+      const count = entry.functions.length;
+      detail.append(
+        el("div", "doc-section", count === 1 ? "adds 1 function" : `adds ${count} functions`),
+        renderFunctions(entry, fn?.name),
+      );
+    }
+    if (examples.length) renderExamples(detail, entry, broken);
+    if (fn) showFunction(fn.name);
+  }
 
-    if (!examples.length) return;
+  /** Light a function up on the page that shows, and bring it into view. */
+  function showFunction(name) {
+    markFunction(name);
+    const row = root?.querySelector(".doc-ext-fn.selected");
+    // One further down than the fold opens the list
+    if (row?.hidden) root.querySelector(".doc-ext-fn-all")?.click();
+    row?.scrollIntoView({ block: "nearest" });
+  }
+
+  function renderExamples(detail, entry, broken) {
     const layout = el("div", "doc-examples-layout");
     const list = el("div", "doc-examples");
     examples.forEach((example, index) => list.append(renderExample(example, index, broken)));
@@ -261,6 +408,7 @@ export function createExtensionView({ catalog, notes = {}, insert, addLoadLines 
 
   return {
     render,
+    showFunction,
     stop,
     /** Stop, and say so where the caption shows (the panel was hidden). */
     rest(entry) {

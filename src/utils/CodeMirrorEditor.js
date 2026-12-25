@@ -13,7 +13,7 @@ import { monokai } from "@uiw/codemirror-theme-monokai";
 import { solarizedDark } from "@uiw/codemirror-theme-solarized";
 import { insertLines } from "./editorInsert.js";
 import { lightEditorTheme, popEditorTheme } from "./editorThemes.js";
-import { hydraCallHelp, hydraCompletionSource, otherTab } from "./hydraCompletion.js";
+import { helpAt, hydraCallHelp, hydraCompletionSource, otherTab } from "./hydraCompletion.js";
 import { flashCode, runFlash } from "./runFlash.js";
 import { createTabHistory } from "./tabHistory.js";
 
@@ -290,12 +290,12 @@ export function createCodeMirrorEditor(container, initialCode = "") {
     // app's media drops). Returns a function that stops it.
     handleFileDrops: (handler) => watchFileDrops(view, handler),
     // The name under the cursor (or just before it), for help on it: "osc"
-    // with the cursor in or right after `osc(`; null on spaces and symbols
-    wordAtCursor: () => {
-      const { head } = view.state.selection.main;
-      const word = view.state.wordAt(head) ?? (head > 0 ? view.state.wordAt(head - 1) : null);
-      return word ? view.state.sliceDoc(word.from, word.to) : null;
-    },
+    // with the cursor in or right after `osc(`, and the extension it is a
+    // function of (see `helpAt`); null on spaces and symbols
+    helpAtCursor: () => helpAt(view.state, view.state.selection.main.head),
+    // Put text in place of the selection, with the cursor after it
+    insertText: (text) =>
+      view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true }),
     // Put lines of code near `pos`, where they don't split a statement
     insertLines: (pos, lines) => view.dispatch(insertLines(view.state, pos, lines)),
     // Replace a stretch of the open tab's code as one step that undo takes

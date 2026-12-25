@@ -94,6 +94,11 @@ const browser = await chromium.launch({
   beep). An input kept there that doesn't exist shows as "(not connected)"
   with a line in `.audio-input-status`. Device ids differ per page in
   Playwright's contexts, so outputs find the input by its label.
+- Extension functions: with `await loadScript("…/lib-color.js")` in the code,
+  typing `.col` after a chain offers a "Color manipulation" section, F1 on
+  `sepia` opens `.doc-panel` on that extension with `.doc-ext-fn.selected`,
+  and `.doc-filter` finds an extension by a function's name
+  (`.doc-ext-hit`). Running an extension needs its author's host.
 - MIDI without a device: in `addInitScript`, replace
   `navigator.requestMIDIAccess` with one resolving to
   `{ inputs: new Map([[id, input]]), outputs: new Map() }`, where `input` is

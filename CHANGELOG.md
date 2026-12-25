@@ -10,6 +10,15 @@ version and the desktop app share one version number; see
 
 ### Added
 
+- **Functions of hydra extensions in the editor and the docs**: once a sketch
+  or its setup code loads one of hydra's community extensions, the
+  suggestions offer what it adds, `sepia` after `osc().` for Color
+  manipulation, and the parameter hint shows its parameters. In the docs an
+  extension's page lists its functions with their defaults, the example that
+  uses each and a button that inserts a call; the filter finds an extension
+  by a function's name, and F1 on such a function opens its extension.
+  Functions that take the place of hydra's own, such as hydra-blend's `luma`,
+  are marked.
 - **BPM widget with tap tempo**: the metronome button in the SYSTEM panel's
   title bar shows a small BPM widget. Tap the beat on its TAP pad, or press
   Alt/⌥+T anywhere, and hydra's `bpm` follows: arrays such as
