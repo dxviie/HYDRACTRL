@@ -1,0 +1,15 @@
+{
+  "hydra-vertex": {
+    "text": "Doesn't work, in hydra's own editor either: it needs its author's fork of hydra. In a sketch it stops the output until you reload.",
+    "broken": true
+  },
+  "hydra-superdirt": {
+    "text": "Needs SuperDirt and its WebSocket OSC bridge on port 8080. Run the sketch twice: its functions arrive late."
+  },
+  "hydra-midi": {
+    "text": "Uses MIDI, which the preview doesn't have: try it in a sketch."
+  },
+  "p5-js": {
+    "text": "Built in: HYDRACTRL has p5 already, there is nothing to load."
+  }
+}

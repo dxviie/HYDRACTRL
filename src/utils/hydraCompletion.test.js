@@ -6,6 +6,7 @@ import { EditorState } from "@codemirror/state";
 import {
   ARRAY_METHODS,
   AUDIO_MEMBERS,
+  SCRIPTS,
   SOURCE_INITS,
   callInsertion,
   completionPlace,
@@ -13,6 +14,7 @@ import {
   hydraCompletionSource,
   otherTab,
   overtype,
+  scriptInsertion,
   signatureAt,
   writtenParens,
 } from "./hydraCompletion.js";
@@ -187,6 +189,106 @@ describe("how a suggestion is written", () => {
     next = next.update({ selection: { anchor: next.doc.length } }).state;
     next = next.update({ selection: { anchor: 13 } }).state;
     expect(overtype(next, 13)).toBeNull();
+  });
+});
+
+describe("extensions in loadScript(", () => {
+  const COLOR = "https://metagrowing.org/extra-shaders-for-hydra/lib-color.js";
+  // The document after the suggestion for `url` is accepted, "|" at the cursor
+  function accept(code, url = COLOR) {
+    const { state, pos } = stateAt(code);
+    const place = completionPlace(state, pos);
+    const next = state.update(scriptInsertion(state, url, place, place.from, pos)).state;
+    const head = next.selection.main.head;
+    return `${next.sliceDoc(0, head)}|${next.sliceDoc(head)}`;
+  }
+
+  test("offers loadScript where a line starts", async () => {
+    const result = await complete("loadS|");
+    const option = result.options.find((o) => o.label === "loadScript");
+    expect(option.detail).toBe("(url)");
+    expect(option.info).toContain("extensions");
+    expect((await complete("osc().loadS|")).labels).not.toContain("loadScript");
+  });
+
+  test("offers the extensions by name as soon as its brackets open", async () => {
+    const result = await complete("await loadScript(|");
+    expect(result.labels).toEqual(SCRIPTS.map((script) => script.name));
+    expect(result.labels).toContain("Color manipulation");
+    expect(result.labels).toContain("hydra-blend");
+    expect(result.labels).toContain("Tone.js");
+    const color = result.options.find((o) => o.label === "Color manipulation");
+    expect(color.detail).toBe("metagrowing.org");
+    expect(color.info).toContain("Thomas Jourdan");
+    expect(color.section.name).toBe("extensions");
+    expect(result.options.find((o) => o.label === "Tone.js").section.name).toBe(
+      "external libraries",
+    );
+  });
+
+  test("leaves out what loadScript can't load: modules, and entries without a script", async () => {
+    const { labels } = await complete("await loadScript(|");
+    expect(labels).not.toContain("hydra-vertex");
+    expect(labels).not.toContain("Three.js");
+    expect(labels).not.toContain("p5.js");
+    expect(SCRIPTS.filter((script) => !script.url.startsWith("https://"))).toEqual([]);
+  });
+
+  test("passes on our note on an extension", async () => {
+    const { options } = await complete("await loadScript(|");
+    expect(options.find((o) => o.label === "hydra-superdirt").info).toContain("SuperDirt");
+  });
+
+  test("says when an extension needs more than its script", async () => {
+    const { options } = await complete("await loadScript(|");
+    expect(options.find((o) => o.label === "hydra-strudel").info).toContain("more lines");
+    expect(options.find((o) => o.label === "hydra-blend").info).not.toContain("more lines");
+  });
+
+  test("offers them inside its string too, and matches names with spaces", async () => {
+    const result = await complete('await loadScript("color man|")');
+    expect(result.from).toBe(18);
+    expect(result.labels).toContain("Color manipulation");
+    expect(result.validFor.test("color man")).toBe(true);
+    expect((await complete("await loadScript(`|`)")).labels).toContain("hydra-blend");
+    expect((await complete("await loadScript('|")).labels).toContain("hydra-blend");
+  });
+
+  test("only for the address, and only for loadScript itself", async () => {
+    expect(await complete('await loadScript("a.js", "|")')).toBeNull();
+    expect(await complete('await loadScript("a.js"|)')).toBeNull();
+    expect(await complete('loader.loadScript("|")')).toBeNull();
+    expect(await complete('fetch("|")')).toBeNull();
+    expect((await complete("loadScript(x, |", true)).labels).not.toContain("hydra-blend");
+  });
+
+  test("a sketch's own loadScript helper keeps its brackets to itself", async () => {
+    const result = await complete("function loadScript(name) {}\nloadScript(|", true);
+    expect(result.labels).not.toContain("hydra-blend");
+  });
+
+  test("writes the address as a string where there was none", () => {
+    expect(accept("await loadScript(|)")).toBe(`await loadScript("${COLOR}"|)`);
+    expect(accept("await loadScript(col|)")).toBe(`await loadScript("${COLOR}"|)`);
+    expect(accept("await loadScript(|")).toBe(`await loadScript("${COLOR}"|`);
+  });
+
+  test("writes it in the string the cursor is in, in place of all its text", () => {
+    expect(accept('await loadScript("|")')).toBe(`await loadScript("${COLOR}"|)`);
+    expect(accept('await loadScript("col|")')).toBe(`await loadScript("${COLOR}"|)`);
+    expect(accept('await loadScript("col|or stuff")\nosc().out()')).toBe(
+      `await loadScript("${COLOR}"|)\nosc().out()`,
+    );
+    expect(accept("await loadScript('https://old.example/x.js|')")).toBe(
+      `await loadScript('${COLOR}'|)`,
+    );
+  });
+
+  test("closes a string that was left open", () => {
+    expect(accept('await loadScript("col|')).toBe(`await loadScript("${COLOR}"|`);
+    expect(accept("await loadScript('|\nosc().out()")).toBe(
+      `await loadScript('${COLOR}'|\nosc().out()`,
+    );
   });
 });
 

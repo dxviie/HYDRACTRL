@@ -84,9 +84,34 @@ live examples, and autocomplete that knows where the cursor is.
   and functions registered with `setFunction` are offered and hinted like
   hydra's own (ported from Antonio Moreno's
   [pull request 28](https://github.com/dxviie/HYDRACTRL/pull/28)).
+- **Hydra extensions in the docs**: the community's extensions, external
+  libraries and examples from
+  [hydra-extensions](https://github.com/hydra-synth/hydra-extensions), the
+  list hydra's own editor shows, sit under the functions in the docs panel
+  (the puzzle button in the SYSTEM panel's title bar opens them, and the
+  filter finds them by name, author or description). Each has its
+  description, links to its documentation, the lines that load it with
+  "add to sketch" and "to setup", which put them on top of your code once,
+  and its examples with run, insert and copy. Run plays an example in a
+  sandboxed preview that can't reach your sketches, your slots or the
+  interface, and nothing is downloaded before you press it. The preview has
+  no camera, microphone, screen share or MIDI and says so when an example
+  asks for one; it does hear the audio bands your sketch hears. Entries that
+  need something else, or don't work, carry a note. Extensions are loaded
+  from their authors' servers, so they need an internet connection.
+- In the editor, `loadScript(` offers the extensions by name and writes the
+  address of the one you pick.
 
 ### Changed
 
+- `loadScript` loads a script once. hydra's own added it to the page again
+  on every run, so a sketch that loads an extension downloaded and ran the
+  whole extension again each time its slot was chosen. A script that can't
+  be loaded (offline, or its address is gone) is named in a notice, once,
+  and the sketch carries on as before.
+- Extensions find what they look for on hydra's own editor: the hydra
+  instance as `hydraSynth` and its constructor as `Hydra`. hydra-datamosh
+  needs both.
 - The feedback panel is taller, so the contact form's new spam check and its
   send button both fit without scrolling.
 - The output window replaces the desktop app's preview window, which showed

@@ -30,6 +30,7 @@ import {
 } from "./core/editorSnapshot.js";
 import { buildOutputSocketUrl, detectOutputServer } from "./core/outputProtocol.js";
 import { createPrimaryRunner } from "./core/primaryRunner.js";
+import { prepareForExtensions } from "./core/scriptLoader.js";
 import { executeSketch } from "./core/sketchRunner.js";
 import { lockHydraTempo, normalizeTempo } from "./core/tempo.js";
 import { readSketchFromHash } from "./plugins/UrlSharePlugin.js";
@@ -92,6 +93,15 @@ async function init() {
   try {
     const hydra = await initHydra();
     window.mainHydra = hydra;
+    // loadScript, hydraSynth and Hydra, for extensions (see core/scriptLoader.js).
+    // The interface tells of a script it couldn't load itself; where it
+    // leaves the sketches to this output, this output tells it.
+    prepareForExtensions(window, hydra, {
+      onFail: (message) => {
+        console.warn(`[output] ${message}`);
+        if (primary) socket?.send({ type: "error", message });
+      },
+    });
 
     const { P5Wrapper } = await import("./p5-wrapper.ts");
     window.P5 = P5Wrapper;

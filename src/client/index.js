@@ -3,6 +3,8 @@ import { createMidiManager } from "../MidiManager.js";
 import { createSlotsPanel } from "../SlotsPanel.js";
 // Import utilities
 import { createStatsPanel } from "../StatsPanel.js";
+import { loadLinesChange } from "../docs/extensionCatalog.js";
+import { createExtensionsButton } from "../docs/panelDom.js";
 import { VERSION } from "../project.js";
 import { SKETCHES, sketchSource } from "../sketches.js";
 import { createCodeMirrorEditor } from "../utils/CodeMirrorEditor.js";
@@ -16,6 +18,7 @@ import { createAudioInputs } from "./core/audioInput.js";
 import { createEditorTabs } from "./core/editorTabs.js";
 import { notify, notifyError } from "./core/notify.js";
 import { createRenderLoop } from "./core/renderLoop.js";
+import { prepareForExtensions } from "./core/scriptLoader.js";
 import { executeSketch } from "./core/sketchRunner.js";
 import { nextUiAction } from "./core/uiCycle.js";
 import { createAudioInputPlugin } from "./plugins/AudioInputPlugin.js";
@@ -124,6 +127,7 @@ function initEditor() {
   });
   editor.getTabCode = tabs.getTabCode;
   editor.getCurrentTab = tabs.current;
+  editor.showTab = tabs.show;
   // Both tabs' code, whichever is open: setup always runs with the sketch
   editor.getAllCode = tabs.getAllCode;
 
@@ -587,6 +591,14 @@ async function init() {
 
     // Store references to these globally
     window.mainHydra = hydra;
+    // loadScript, hydraSynth and Hydra, for extensions (see core/scriptLoader.js).
+    // A script that can't be loaded doesn't stop the sketch; say which one.
+    prepareForExtensions(window, hydra, {
+      onFail: (message) => {
+        console.warn(message);
+        notifyError(message, { duration: 6000 });
+      },
+    });
     window.breakoutHydra = null;
     window.breakoutWindow = null;
 
@@ -807,11 +819,26 @@ async function init() {
       // Create the documentation panel (hidden by default). Its examples go
       // into the open tab at the cursor, between statements.
       const codeEditor = editor._editor;
+      const extensionsButton = createExtensionsButton();
       docPanel = createDocPanel({
+        onChange: () => {
+          const shown = Boolean(docPanel?.showsExtension());
+          extensionsButton.classList.toggle("is-active", shown);
+          extensionsButton.setAttribute("aria-pressed", String(shown));
+        },
         insert: (code) => {
           const { head } = codeEditor.getSelection();
           codeEditor.insertLines(head, code.split("\n"));
           codeEditor.focus();
+        },
+        // An extension's load lines go on top of the sketch or of the setup
+        // code, in its tab, unless that code loads the extension already
+        addLoadLines: (tab, load) => {
+          codeEditor.showTab(tab);
+          const change = loadLinesChange(codeEditor.getCode(), load);
+          if (!change) return false;
+          codeEditor.replaceRange(change.from, change.to, change.insert);
+          return true;
         },
       });
       const docsButton = document.getElementById("docs-btn");
@@ -824,6 +851,10 @@ async function init() {
       docsButton?.addEventListener("click", openDocs);
       // The system panel's book opens them too
       statsPanel.docsButton.addEventListener("click", () => docPanel.toggle());
+      // and the puzzle piece next to it opens them on hydra's extensions
+      extensionsButton.addEventListener("click", () => docPanel.openExtensions());
+      extensionsButton.addEventListener("pointerdown", (event) => event.stopPropagation());
+      statsPanel.docsButton.before(extensionsButton);
 
       // F1 or Alt/⌥+H: the docs on the function under the cursor (the
       // physical key, as Option+H types a character on a Mac)

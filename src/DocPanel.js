@@ -1,3 +1,5 @@
+import extensionNotes from "./data/hydra-extensions-notes.json" assert { type: "json" };
+import catalog from "./data/hydra-extensions.json" assert { type: "json" };
 import hydraData from "./data/hydra-functions.json" assert { type: "json" };
 import { createDocPreview } from "./docs/DocPreview.js";
 /**
@@ -6,6 +8,12 @@ import { createDocPreview } from "./docs/DocPreview.js";
  * does, its parameters, and examples to run in a small preview of their own,
  * insert into the sketch or copy. F1 or Alt/⌥+H opens it on the function
  * under the editor's cursor (see `open`).
+ *
+ * Under hydra's functions the tree lists hydra's community extensions, the
+ * external libraries and the example groups (docs/extensionCatalog.js); one
+ * filter searches both. An entry of those has a page of another kind
+ * (docs/extensionView.js), and is named in the selection by a key of its own
+ * (`ext:<id>`), as its groups are in the set of open ones.
  */
 import {
   categoryOf,
@@ -18,21 +26,15 @@ import {
   signatureText,
   visibleFunctions,
 } from "./docs/docsData.js";
+import { entryKey, filterGroups, findEntry } from "./docs/extensionCatalog.js";
+import { createExtensionView } from "./docs/extensionView.js";
+import { NEEDS, copyButton, el, flash } from "./docs/panelDom.js";
 import { trackPointerDrag } from "./utils/Draggable.js";
 import { loadPanelPosition, savePanelPosition } from "./utils/PanelStorage.js";
 
 const STATE_KEY = "hydractrl-doc-state";
 const DEFAULT_SIZE = { width: 760, height: 620 };
 const MIN_SIZE = { width: 420, height: 260 };
-
-const NEEDS = {
-  camera: "needs a camera",
-  screen: "needs a screen share",
-  video: "needs a video",
-  image: "the app's logo",
-  stream: "needs a stream",
-  element: "draws its own canvas",
-};
 
 const ASKING = {
   camera: "asking for a camera: allow it in the browser…",
@@ -41,19 +43,17 @@ const ASKING = {
   image: "loading the picture…",
 };
 
-const COPY_ICON =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 8h11v13H8zM5 16H4V3h11v1"/></svg>';
-
 function readState() {
   try {
     const state = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
     return {
       selected: typeof state.selected === "string" ? state.selected : null,
+      extension: typeof state.extension === "string" ? state.extension : null,
       open: Array.isArray(state.open) ? state.open : ["sources"],
       preview: state.preview !== false,
     };
   } catch (_error) {
-    return { selected: null, open: ["sources"], preview: true };
+    return { selected: null, extension: null, open: ["sources"], preview: true };
   }
 }
 
@@ -61,28 +61,35 @@ function writeState(state) {
   try {
     localStorage.setItem(
       STATE_KEY,
-      JSON.stringify({ selected: state.selected, open: [...state.open], preview: state.preview }),
+      JSON.stringify({
+        selected: state.selected,
+        extension: state.extension,
+        open: [...state.open],
+        preview: state.preview,
+      }),
     );
   } catch (_error) {
     // storage full or blocked: the panel works without it
   }
 }
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+// A group of extensions in the set of open categories
+const groupKey = (group) => entryKey(group.key);
 
 /**
  * @param {object} [options]
  * @param {(code: string) => void} [options.insert] put an example into the sketch at the cursor
+ * @param {(tab: "main" | "setup", load: string) => boolean} [options.addLoadLines] put an
+ *   extension's load lines on top of the sketch or the setup code; false when they are there
+ * @param {() => void} [options.onChange] called when the panel shows something else, or hides
  */
-export function createDocPanel({ insert } = {}) {
+export function createDocPanel({ insert, addLoadLines, onChange = () => {} } = {}) {
   const saved = readState();
+  const known = (key) => entryFor(hydraData, key) ?? (findEntry(catalog, key) ? key : null);
   const state = {
-    selected: entryFor(hydraData, saved.selected) ?? "osc",
+    selected: known(saved.selected) ?? "osc",
+    // The extension looked at last, which the extensions button comes back to
+    extension: findEntry(catalog, saved.extension) ? saved.extension : null,
     open: new Set(saved.open),
     preview: saved.preview,
     filter: "",
@@ -116,7 +123,7 @@ export function createDocPanel({ insert } = {}) {
   const filter = el("input", "doc-filter");
   filter.type = "search";
   filter.placeholder = "filter… ↑↓";
-  filter.setAttribute("aria-label", "Filter hydra functions");
+  filter.setAttribute("aria-label", "Filter hydra's functions and extensions");
   filter.spellcheck = false;
   const tree = el("div", "doc-tree");
   tree.setAttribute("role", "tree");
@@ -133,6 +140,12 @@ export function createDocPanel({ insert } = {}) {
   const preview = createDocPreview();
   const previewCaption = el("span", "doc-preview-caption");
   let runToken = 0;
+  const extensionView = createExtensionView({
+    catalog,
+    notes: extensionNotes,
+    insert,
+    addLoadLines,
+  });
 
   function save() {
     writeState(state);
@@ -143,8 +156,9 @@ export function createDocPanel({ insert } = {}) {
   function renderTree() {
     const filtered = state.filter.trim() !== "";
     const categories = filterCategories(hydraData, state.filter);
+    const groups = filterGroups(catalog, state.filter);
     tree.replaceChildren();
-    if (!categories.length) {
+    if (!categories.length && !groups.length) {
       tree.append(el("div", "doc-empty", "nothing matches"));
       return;
     }
@@ -176,7 +190,57 @@ export function createDocPanel({ insert } = {}) {
         tree.append(item);
       }
     }
+
+    // hydra's community extensions, external libraries and example groups
+    if (groups.length) tree.append(el("div", "doc-divider", "community"));
+    for (const group of groups) {
+      const open = filtered || state.open.has(groupKey(group));
+      const row = el("button", "doc-cat");
+      row.type = "button";
+      row.setAttribute("aria-expanded", String(open));
+      row.dataset.category = groupKey(group);
+      row.append(
+        el("span", "doc-fold", open ? "▾" : "▸"),
+        el("i", "doc-swatch community"),
+        el("span", "doc-cat-name", group.title.toLowerCase()),
+        el("span", "doc-count", String(group.entries.length)),
+      );
+      tree.append(row);
+      if (!open) continue;
+      for (const entry of group.entries) {
+        const item = el("button", "doc-fn doc-ext", entry.name);
+        item.type = "button";
+        item.dataset.fn = entryKey(entry.id);
+        item.title = entry.name;
+        item.setAttribute("role", "treeitem");
+        if (item.dataset.fn === state.selected) {
+          item.classList.add("selected");
+          item.setAttribute("aria-selected", "true");
+        }
+        tree.append(item);
+      }
+    }
   }
+
+  // What the tree lists, top to bottom: function names, then entry keys.
+  // Folded categories are skipped unless the tree is filtered.
+  function shownKeys() {
+    const filtered = state.filter.trim() !== "";
+    const functions = visibleFunctions(
+      filterCategories(hydraData, state.filter),
+      (key) => state.open.has(key),
+      filtered,
+    );
+    const entries = filterGroups(catalog, state.filter).flatMap((group) =>
+      filtered || state.open.has(groupKey(group))
+        ? group.entries.map((entry) => entryKey(entry.id))
+        : [],
+    );
+    return [...functions, ...entries];
+  }
+
+  // A key as the tree shows it: the function's name, the entry's name
+  const labelOf = (key) => findEntry(catalog, key)?.entry.name ?? key;
 
   tree.addEventListener("click", (event) => {
     const fn = event.target.closest("[data-fn]");
@@ -196,9 +260,10 @@ export function createDocPanel({ insert } = {}) {
 
   filter.addEventListener("input", () => {
     state.filter = filter.value;
-    const shown = visibleFunctions(filterCategories(hydraData, state.filter), () => true, true);
+    const shown = shownKeys();
     // Show the best match while typing: the name itself, or the first hit
-    const exact = shown.find((name) => name.toLowerCase() === state.filter.trim().toLowerCase());
+    const needle = state.filter.trim().toLowerCase();
+    const exact = shown.find((key) => labelOf(key).toLowerCase() === needle);
     if (state.filter.trim() && shown.length && !shown.includes(state.selected)) {
       select(exact ?? shown[0], { keepFocus: true });
     } else if (exact && exact !== state.selected) {
@@ -209,12 +274,7 @@ export function createDocPanel({ insert } = {}) {
   });
 
   function step(delta) {
-    const filtered = state.filter.trim() !== "";
-    const shown = visibleFunctions(
-      filterCategories(hydraData, state.filter),
-      (key) => state.open.has(key),
-      filtered,
-    );
+    const shown = shownKeys();
     if (!shown.length) return;
     const at = shown.indexOf(state.selected);
     const next = at === -1 ? 0 : Math.min(shown.length - 1, Math.max(0, at + delta));
@@ -249,10 +309,20 @@ export function createDocPanel({ insert } = {}) {
 
   function renderDetail() {
     const name = state.selected;
-    const entry = hydraData.functions[name];
-    const category = categoryOf(hydraData, name);
     detail.replaceChildren();
     detail.scrollTop = 0;
+    extensionView.stop();
+    const found = findEntry(catalog, name);
+    onChange();
+    if (found) {
+      // An extension's page; the functions' preview rests meanwhile
+      preview.stop();
+      state.example = -1;
+      extensionView.render(detail, found);
+      return;
+    }
+    const entry = hydraData.functions[name];
+    const category = categoryOf(hydraData, name);
     if (!entry) {
       detail.append(el("div", "doc-empty", "pick a function on the left"));
       return;
@@ -385,19 +455,7 @@ export function createDocPanel({ insert } = {}) {
       });
       actions.append(put);
     }
-    const copy = el("button", "doc-action doc-copy");
-    copy.type = "button";
-    copy.title = "Copy";
-    copy.setAttribute("aria-label", "Copy the example");
-    copy.innerHTML = COPY_ICON;
-    copy.addEventListener("click", (event) => {
-      event.stopPropagation();
-      navigator.clipboard
-        ?.writeText(example.code)
-        .then(() => flash(copy, "copied"))
-        .catch(() => flash(copy, "can't copy"));
-    });
-    actions.append(copy);
+    actions.append(copyButton(example.code, "Copy the example"));
     head.append(actions);
     const code = el("pre", "doc-example-code", example.code);
     card.append(head, code);
@@ -450,16 +508,6 @@ export function createDocPanel({ insert } = {}) {
     }
   }
 
-  function flash(button, text) {
-    const before = button.innerHTML;
-    button.textContent = text;
-    button.classList.add("done");
-    setTimeout(() => {
-      button.innerHTML = before;
-      button.classList.remove("done");
-    }, 1200);
-  }
-
   function markRunning() {
     for (const card of detail.querySelectorAll(".doc-example")) {
       card.classList.toggle("running", Number(card.dataset.example) === state.example);
@@ -483,10 +531,12 @@ export function createDocPanel({ insert } = {}) {
   }
 
   function select(name, { keepFocus = false } = {}) {
-    if (!hydraData.functions[name]) return;
+    const found = findEntry(catalog, name);
+    if (!found && !hydraData.functions[name]) return;
     state.selected = name;
-    const category = categoryOf(hydraData, name);
-    if (category && !state.open.has(category.key)) state.open.add(category.key);
+    if (found) state.extension = name;
+    const category = found ? groupKey(found.group) : categoryOf(hydraData, name)?.key;
+    if (category && !state.open.has(category)) state.open.add(category);
     save();
     renderTree();
     renderDetail();
@@ -502,6 +552,8 @@ export function createDocPanel({ insert } = {}) {
     const visible =
       panel.style.display !== "none" && !document.body.classList.contains("ui-hidden");
     preview.setActive(visible && state.preview);
+    // An extension's example is not paused but ended: its frame goes
+    if (!visible) extensionView.rest(findEntry(catalog, state.selected)?.entry);
   }
   new MutationObserver(updateActive).observe(document.body, {
     attributes: true,
@@ -526,6 +578,7 @@ export function createDocPanel({ insert } = {}) {
       renderDetail();
     }
     updateActive();
+    onChange();
   }
 
   function hide() {
@@ -533,6 +586,7 @@ export function createDocPanel({ insert } = {}) {
     preview.stop();
     state.example = -1;
     updateActive();
+    onChange();
   }
 
   /**
@@ -556,6 +610,29 @@ export function createDocPanel({ insert } = {}) {
       show();
       filter.focus();
     } else hide();
+  }
+
+  /**
+   * Open the docs on the extensions: the one looked at last, or the first.
+   * Closes them when they are open on an extension already.
+   */
+  function openExtensions() {
+    const visible = panel.style.display !== "none";
+    if (visible && findEntry(catalog, state.selected)) {
+      hide();
+      return;
+    }
+    const first = catalog.groups.find((group) => group.entries.length);
+    if (!first) return;
+    const key = state.extension ?? entryKey(first.entries[0].id);
+    if (!visible) {
+      state.selected = key;
+      state.extension = key;
+      state.open.add(groupKey(findEntry(catalog, key).group));
+      save();
+      show();
+    } else select(key);
+    tree.querySelector(".doc-fn.selected")?.scrollIntoView({ block: "nearest" });
   }
 
   panel.addEventListener("keydown", (event) => {
@@ -625,6 +702,10 @@ export function createDocPanel({ insert } = {}) {
     show,
     hide,
     open,
+    openExtensions,
     isVisible: () => panel.style.display !== "none",
+    /** Whether the panel is open on an extension rather than a function. */
+    showsExtension: () =>
+      panel.style.display !== "none" && Boolean(findEntry(catalog, state.selected)),
   };
 }
