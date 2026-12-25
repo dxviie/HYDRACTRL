@@ -11,6 +11,7 @@ import {
   callInsertion,
   completionPlace,
   deleteWrittenPair,
+  helpAt,
   hydraCompletionSource,
   otherTab,
   overtype,
@@ -404,5 +405,126 @@ setFunction({ name: "plasma", type: "src", inputs: [{ name: "scale", default: 3 
     const sketch = { tab: "main", code: "function hoisted(a, b) {}\nconst later = (c) => c" };
     expect(hint("hoisted(1, |", sketch).current).toBe("b");
     expect(hint("later(|", sketch)).toBeNull();
+  });
+});
+
+describe("the functions of extensions the code loads", () => {
+  const load = (name) => {
+    const { url } = SCRIPTS.find((script) => script.name === name);
+    return `await loadScript("${url}")\n`;
+  };
+  const COLOR = load("Color manipulation");
+  const option = (result, label) => result.options.find((o) => o.label === label);
+  const hint = (code, other) => {
+    const { state, pos } = stateAt(code, other);
+    return signatureAt(state, pos);
+  };
+
+  test("on a chain, in a section named after the extension, once it is loaded", async () => {
+    expect((await complete("osc().|")).labels).not.toContain("sepia");
+    const result = await complete(`${COLOR}osc().|`);
+    expect(option(result, "sepia")).toMatchObject({
+      type: "method",
+      detail: "(amount = 1)",
+      section: { name: "Color manipulation" },
+    });
+    expect(result.labels).toContain("kaleid");
+    expect((await complete(`${COLOR}osc().sepia().|`)).labels).toContain("kaleid");
+    expect((await complete(`${COLOR}se|`)).labels).not.toContain("sepia");
+  });
+
+  test("its section comes after hydra's, but before loose matches for what is typed", async () => {
+    const rank = (result, label) => option(result, label).section.rank;
+    const bare = await complete(`${COLOR}osc().|`);
+    expect(rank(bare, "colreflect")).toBeGreaterThan(rank(bare, "modulate"));
+    const typed = await complete(`${COLOR}osc().col|`);
+    expect(rank(typed, "colreflect")).toBeGreaterThan(rank(typed, "color"));
+    expect(rank(typed, "colreflect")).toBeLessThan(rank(typed, "scroll"));
+    const only = await complete(`${COLOR}osc().sep|`);
+    expect(rank(only, "sepia")).toBeLessThan(rank(only, "color"));
+  });
+
+  test("sources where a chain starts, and what they give is a chain", async () => {
+    const code = load("Op-art patterns");
+    expect((await complete(`${code}che|`)).labels).toContain("checker");
+    expect((await complete(`${code}osc().che|`)).labels).not.toContain("checker");
+    const chained = await complete(`${code}checker().|`);
+    expect(chained.labels).toContain("kaleid");
+    expect(chained.labels).not.toContain("setup");
+  });
+
+  test("on inputs and outputs, and plain functions without their parameters", async () => {
+    const gif = await complete(`${load("hydra-gif")}s1.|`);
+    expect(gif.labels).toContain("initGif");
+    expect(gif.labels).toContain("initCam");
+    expect((await complete(`${load("hydra-outputs")}o0.|`)).labels).toContain("setNearest");
+    const text = await complete(`${load("hydra-text")}te|`);
+    expect(option(text, "text").detail).toBe("(…)");
+  });
+
+  test("loaded in the other tab, or with another version, but not in a comment", async () => {
+    const setup = { tab: "setup", code: COLOR };
+    expect((await complete("osc().|", false, setup)).labels).toContain("sepia");
+    const pinned = load("hydra-blend").replace("@latest", "@1.0.0");
+    expect((await complete(`${pinned}osc().|`)).labels).toContain("colorBurn");
+    expect((await complete(`// ${COLOR}osc().|`)).labels).not.toContain("sepia");
+  });
+
+  test("offers a function that replaces hydra's own once, as the extension's", async () => {
+    const result = await complete(`${load("hydra-blend")}osc().|`);
+    expect(result.labels.filter((label) => label === "luma")).toHaveLength(1);
+    expect(option(result, "luma").section.name).toBe("hydra-blend");
+    const wrapped = await complete(`${load("hydra-wrap")}sr|`);
+    expect(wrapped.labels.filter((label) => label === "src")).toHaveLength(1);
+  });
+
+  test("the sketch's own function of the same name wins", async () => {
+    const own = "const checker = (n) => osc(n)\n";
+    const result = await complete(`${load("Op-art patterns")}${own}che|`);
+    expect(result.labels.filter((label) => label === "checker")).toHaveLength(1);
+    expect(option(result, "checker").detail).toBe("(n)");
+  });
+
+  test("hints their parameters and says whose they are", () => {
+    expect(hint(`${COLOR}osc().monotone(3, |)`)).toMatchObject({
+      name: "monotone",
+      index: 1,
+      summary: "From Color manipulation.",
+      params: [{ label: "levels = 3" }, { label: "hue = 0.6" }, { label: "amount = 1" }],
+    });
+    expect(hint("osc().monotone(3, |)")).toBeNull();
+  });
+
+  test("of two with the same name the one loaded last, Setup's before the sketch's", () => {
+    const soft = load("Soft patterns");
+    const art = load("Op-art patterns");
+    expect(hint(`${art}${soft}concentric(|)`)).toMatchObject({
+      summary: "Soft patterns, loaded last. Op-art patterns has one too.",
+      params: [{ name: "base" }, {}, {}, {}],
+    });
+    const other = { tab: "setup", code: soft };
+    expect(hint(`${art}concentric(|)`, other).params[0].name).toBe("scale");
+  });
+
+  test("a texture is offered where one of theirs takes it", () => {
+    const { state, pos } = stateAt(`${COLOR}osc().colreflect(o|)`);
+    expect(completionPlace(state, pos).kind).toBe("texture");
+  });
+
+  test("help on one leads to its extension", () => {
+    const help = (code, other) => {
+      const { state, pos } = stateAt(code, other);
+      return helpAt(state, pos);
+    };
+    const sepia = { word: "sepia", extension: "color-manipulation" };
+    expect(help(`${COLOR}osc().sep|ia()`)).toEqual(sepia);
+    // Not loaded yet: its page has the line that does
+    expect(help("osc().sepia|()")).toEqual(sepia);
+    expect(help("osc().luma|()")).toEqual({ word: "luma", extension: null });
+    expect(help(`${load("hydra-blend")}osc().luma|()`).extension).toBe("hydra-blend");
+    // Names that aren't calls, and the sketch's own functions, are not theirs
+    expect(help("osc((x) => x| * 2)").extension).toBeNull();
+    expect(help("const checker = () => osc()\nchecker|()").extension).toBeNull();
+    expect(help("osc()   |")).toBeNull();
   });
 });

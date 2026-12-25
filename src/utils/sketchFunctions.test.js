@@ -113,6 +113,20 @@ setFunction({ name: 'oops', type: 'nope', inputs: [] })
   });
 });
 
+describe("the scripts the code loads", () => {
+  test("in order, Setup's first, and not the ones in comments", () => {
+    const main = scanCode(
+      'await loadScript("https://a/1.js")\n// await loadScript("https://a/2.js")\nawait loadScript(url)\nconst m = await import("https://a/3.js")',
+    );
+    const setup = scanCode("await loadScript('https://a/0.js')");
+    expect(main.scripts).toEqual(["https://a/1.js", "https://a/3.js"]);
+    const all = ["https://a/0.js", "https://a/1.js", "https://a/3.js"];
+    expect(combineScopes(main, setup, "setup").scripts).toEqual(all);
+    expect(combineScopes(setup, main, "main").scripts).toEqual(all);
+    expect(combineScopes(main, null).scripts).toEqual(main.scripts);
+  });
+});
+
 describe("reading a comment", () => {
   test("summary lines before the tags, notes after", () => {
     const doc = readJsdoc(

@@ -8,12 +8,23 @@
  * newest commit; `--commit` names one; `--from` reads a checkout on disk at
  * the commit it is on. Review the diff before committing: every load line in
  * it is code the panel offers to put into a sketch.
+ *
+ * It then loads every extension (not the external libraries) in a headless
+ * browser to record the functions it adds, for the editor and the docs
+ * (`extensions/record.js`). THAT RUNS OTHER PEOPLE'S CODE on this machine, in
+ * a page without access to the repository; it needs Playwright's Chromium.
+ * Entries our notes mark as broken are left out. Plain JavaScript functions
+ * an extension puts on the page are only kept when its note names them
+ * (`functions`), as its internal helpers are there too. An extension that
+ * can't be loaded keeps the functions it had.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CATALOG_GROUPS, buildCatalog, catalogFileUrl } from "../src/docs/extensionCatalog.js";
+import { describeFunctions } from "../src/docs/extensionFunctions.js";
+import { recordExtensions } from "./extensions/record.js";
 
 const OUTPUT = "src/data/hydra-extensions.json";
 const NOTES = "src/data/hydra-extensions-notes.json";
@@ -68,6 +79,41 @@ for (const id of Object.keys(notes)) {
     console.log(`! ${NOTES} has a note for "${id}", which upstream no longer lists`);
 }
 
-writeFileSync(OUTPUT, `${JSON.stringify(catalog, null, 2)}\n`);
+// The functions each extension adds
+const before = new Map(
+  JSON.parse(readFileSync(OUTPUT, "utf8")).groups.flatMap((group) =>
+    group.entries.map((entry) => [entry.id, entry.functions]),
+  ),
+);
+const extensions = catalog.groups
+  .find((group) => group.key === "extensions")
+  .entries.filter((entry) => entry.load && !notes[entry.id]?.broken);
+const recordings = await recordExtensions(extensions);
+for (const entry of extensions) {
+  const { recorded, failed } = recordings.get(entry.id);
+  let functions = before.get(entry.id) ?? [];
+  if (failed) {
+    console.log(`! ${entry.name}: couldn't be loaded, kept its functions as they were (${failed})`);
+  } else {
+    if (recorded.error) console.log(`! ${entry.name}: its load lines fail: ${recorded.error}`);
+    const described = describeFunctions(recorded, notes[entry.id]?.functions);
+    functions = described.functions;
+    for (const name of described.missing) {
+      console.log(`! ${NOTES} names "${name}" for ${entry.name}, which doesn't add it`);
+    }
+  }
+  if (functions.length) entry.functions = functions;
+}
+
+// One function to a line, so the diff can be read; biome breaks the long ones
+const lines = [];
+const json = JSON.stringify(
+  catalog,
+  (key, value) => (key === "functions" ? value.map((fn) => `@${lines.push(fn) - 1}@`) : value),
+  2,
+).replace(/"@(\d+)@"/g, (_match, index) => JSON.stringify(lines[index]));
+writeFileSync(OUTPUT, `${json}\n`);
+execFileSync("bunx", ["biome", "format", "--write", OUTPUT], { stdio: "ignore" });
 const count = catalog.groups.map((group) => `${group.entries.length} ${group.key}`).join(", ");
-console.log(`${OUTPUT}: ${count}, at ${commit.slice(0, 7)}`);
+const added = extensions.reduce((sum, entry) => sum + (entry.functions?.length ?? 0), 0);
+console.log(`${OUTPUT}: ${count}, ${added} functions, at ${commit.slice(0, 7)}`);

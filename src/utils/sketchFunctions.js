@@ -12,6 +12,9 @@
  *   hydra means they show before the sketch first runs, and in the desktop
  *   app, whose sketches run on the output.
  *
+ * It also lists the scripts the code loads (`loadScript("…")`, `import("…")`),
+ * whose functions `hydraCompletion.js` knows when they are hydra extensions.
+ *
  * Setup runs before the sketch in the same scope, so the sketch sees all of
  * Setup's helpers, and Setup sees the sketch's `function` declarations
  * (they are hoisted). A name declared twice or assigned to again is left
@@ -216,13 +219,14 @@ function registrationFrom(read, call) {
 
 /**
  * Everything one tab's code makes: `{ helpers, registered }`, both maps by
- * name. `tree` is the code's syntax tree when there is one already (the open
+ * name, and `scripts`, the addresses it loads in order. `tree` is the code's syntax tree when there is one already (the open
  * tab's); `isTexture(node, read)` says whether an expression is a hydra chain.
  */
 export function scanCode(text, { tree = parser.parse(text), isTexture = () => false } = {}) {
   const read = (node) => text.slice(node.from, node.to);
   const helpers = new Map();
   const registered = new Map();
+  const scripts = [];
   const doubtful = new Set();
 
   const keep = (helper) => {
@@ -251,7 +255,12 @@ export function scanCode(text, { tree = parser.parse(text), isTexture = () => fa
     }
   }
 
-  // Calls to setFunction, and names assigned to again, anywhere in the code
+  const load = (address) => {
+    if (address?.name === "String") scripts.push(unquote(read(address)));
+  };
+
+  // Calls to setFunction and loadScript, and names assigned to again, anywhere
+  // in the code
   tree.iterate({
     enter(ref) {
       if (ref.name === "AssignmentExpression") {
@@ -262,20 +271,25 @@ export function scanCode(text, { tree = parser.parse(text), isTexture = () => fa
         if (callee?.name === "VariableName" && read(callee) === "setFunction") {
           const registration = registrationFrom(read, ref.node);
           if (registration) registered.set(registration.name, registration);
+        } else if (callee?.name === "VariableName" && read(callee) === "loadScript") {
+          load(ref.node.getChild("ArgList")?.firstChild?.nextSibling);
         }
+      } else if (ref.name === "DynamicImport") {
+        load(ref.node.getChild("String"));
       }
     },
   });
 
   for (const name of doubtful) helpers.delete(name);
   for (const [name, helper] of helpers) if (!helper) helpers.delete(name);
-  return { helpers, registered };
+  return { helpers, registered, scripts };
 }
 
 /**
  * What both tabs make, as seen from the open one: the open tab's own helpers,
  * plus Setup's when the sketch is open, or the sketch's `function`
- * declarations when Setup is; and everything either registers.
+ * declarations when Setup is; and everything either registers or loads, in
+ * the order it runs, Setup first.
  */
 export function combineScopes(open, other, otherTab) {
   const helpers = new Map();
@@ -286,5 +300,8 @@ export function combineScopes(open, other, otherTab) {
   }
   for (const [name, helper] of open.helpers) helpers.set(name, helper);
   const registered = new Map([...(other?.registered ?? []), ...open.registered]);
-  return { helpers, registered };
+  const theirs = other?.scripts ?? [];
+  const scripts =
+    otherTab === "setup" ? [...theirs, ...open.scripts] : [...open.scripts, ...theirs];
+  return { helpers, registered, scripts };
 }

@@ -831,6 +831,10 @@ async function init() {
           codeEditor.insertLines(head, code.split("\n"));
           codeEditor.focus();
         },
+        insertCall: (call) => {
+          codeEditor.insertText(call);
+          codeEditor.focus();
+        },
         // An extension's load lines go on top of the sketch or of the setup
         // code, in its tab, unless that code loads the extension already
         addLoadLines: (tab, load) => {
@@ -847,7 +851,10 @@ async function init() {
         attributes: true,
         attributeFilter: ["style"],
       });
-      const openDocs = () => docPanel.open(codeEditor.wordAtCursor());
+      const openDocs = () => {
+        const help = codeEditor.helpAtCursor();
+        docPanel.open(help?.word, help?.extension);
+      };
       docsButton?.addEventListener("click", openDocs);
       // The system panel's book opens them too
       statsPanel.docsButton.addEventListener("click", () => docPanel.toggle());

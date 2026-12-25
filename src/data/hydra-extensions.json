@@ -17,6 +17,97 @@
           "examples": [
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-color.js\")\n\nosc(3, 0.5, 1)\n\t.rotate(() => -0.17 * time)\n\t.colreflect(osc(12, 0.23, 1)\n\t\t.rotate(() => 0.1 * time), 0.3)\n\t.out(o0)\nrender(o0)",
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-color.js\")\n\ns0.initCam()\nsrc(s0).monotone(3, () => 0.1*time, 0.8).out(o0)\nsrc(s0).levels(3, 0.5).out(o1)\nsrc(s0).grarose(0.5).out(o2)\nsrc(s0).grawave(0.3).out(o3)\nrender()"
+          ],
+          "functions": [
+            {
+              "name": "sepia",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "amount", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "levels",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "levels", "type": "float", "default": 3 },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "monotone",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "levels", "type": "float", "default": 3 },
+                { "name": "hue", "type": "float", "default": 0.6 },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "grarose",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "amount", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "grawave",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "amount", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "graua",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "amount", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "colcross",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "coldot",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "colboost",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "colreflect",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "hsvshift",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "hue", "type": "float", "default": 0 },
+                { "name": "saturation", "type": "float", "default": 1 },
+                { "name": "value", "type": "float", "default": 1 }
+              ]
+            }
           ]
         },
         {
@@ -29,6 +120,93 @@
           "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-noise.js\")",
           "examples": [
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-noise.js\")\n\nturb(3, 0,  () => 6 * ((0.5 * time) % 1.0)).out(o0);\nuturb(3, 0, () => 6 * ((0.5 * time) % 1.0)).out(o1);\nwarp(3, 0,  () => 6 * ((0.5 * time) % 1.0), () => 6 * ((0.5 * time) % 1.0)).out(o2);\ncwarp(3, 0, () => 6 * ((0.5 * time) % 1.0), () => 6 * ((0.5 * time) % 1.0)).out(o3);\nrender()"
+          ],
+          "functions": [
+            {
+              "name": "whitenoise",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "size", "type": "float", "default": 10 },
+                { "name": "dynamic", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "colornoise",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "size", "type": "float", "default": 10 },
+                { "name": "dynamic", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "unoise",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "scale", "type": "float", "default": 10 },
+                { "name": "offset", "type": "float", "default": 0.1 }
+              ]
+            },
+            {
+              "name": "turb",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "scale", "type": "float", "default": 10 },
+                { "name": "offset", "type": "float", "default": 0.1 },
+                { "name": "octaves", "type": "float", "default": 3 }
+              ]
+            },
+            {
+              "name": "uturb",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "scale", "type": "float", "default": 10 },
+                { "name": "offset", "type": "float", "default": 0.1 },
+                { "name": "octaves", "type": "float", "default": 3 }
+              ]
+            },
+            {
+              "name": "warp",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "scalei", "type": "float", "default": 10 },
+                { "name": "offset", "type": "float", "default": 0.1 },
+                { "name": "octaves", "type": "float", "default": 2 },
+                { "name": "octavesinner", "type": "float", "default": 3 },
+                { "name": "scale", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "cwarp",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "scalei", "type": "float", "default": 10 },
+                { "name": "offset", "type": "float", "default": 0.1 },
+                { "name": "octaves", "type": "float", "default": 2 },
+                { "name": "octavesinner", "type": "float", "default": 3 },
+                { "name": "scale", "type": "float", "default": 1 },
+                { "name": "focus", "type": "float", "default": 0.5 }
+              ]
+            },
+            {
+              "name": "ncontour",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "thresh", "type": "float", "default": 0.5 },
+                { "name": "smooth", "type": "float", "default": 0.1 },
+                { "name": "octaves", "type": "int", "default": 3 },
+                { "name": "scale", "type": "float", "default": 5 },
+                { "name": "speed", "type": "float", "default": 0.5 },
+                { "name": "step", "type": "float", "default": 2 }
+              ]
+            }
           ]
         },
         {
@@ -41,6 +219,93 @@
           "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-pattern.js\")",
           "examples": [
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-pattern.js\")\n\na = () => 0.137 * time;\nspiral(2.0, 5.0, 0.3).rotate(() => -2.0 * a()).out(o0)\nspiral(2.0, 5.0, 0.3).rotate(a).diff(concentric(100.0,0.25,0.25)).out(o1)\nspiral(2.0, 5.0, 0.3).rotate(a).mult(spiral(1.0, 3.0, 0.3)).out(o2)\nspiral(1.0, 5.0, 0.1).rotate(a).diff(brick()).out(o3)\nrender()"
+          ],
+          "functions": [
+            {
+              "name": "pulse",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "edge", "type": "float", "default": 0.5 },
+                { "name": "width", "type": "float", "default": 0.05 },
+                { "name": "epsilon", "type": "float", "default": 0.001 }
+              ]
+            },
+            {
+              "name": "pulsetrain",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "train", "type": "float", "default": 3 },
+                { "name": "edge", "type": "float", "default": 0.5 },
+                { "name": "width", "type": "float", "default": 0.05 },
+                { "name": "epsilon", "type": "float", "default": 0.001 }
+              ]
+            },
+            {
+              "name": "hextile",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "tiles", "type": "float", "default": 10 }]
+            },
+            {
+              "name": "checker",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "repeats", "type": "float", "default": 10 }]
+            },
+            {
+              "name": "concentric",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "scale", "type": "float", "default": 100 },
+                { "name": "centerX", "type": "float", "default": 0.5 },
+                { "name": "centerY", "type": "float", "default": 0.5 }
+              ]
+            },
+            {
+              "name": "spiral",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 5 },
+                { "name": "thickness", "type": "float", "default": 0.1 }
+              ]
+            },
+            {
+              "name": "brick",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "width", "type": "float", "default": 0.25 },
+                { "name": "height", "type": "float", "default": 0.08 },
+                { "name": "gap", "type": "float", "default": 0.01 }
+              ]
+            },
+            {
+              "name": "wave",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "time", "type": "float", "default": 0 },
+                { "name": "frequ", "type": "float", "default": 10 },
+                { "name": "loops", "type": "float", "default": 3 },
+                { "name": "thick", "type": "float", "default": 0.025 }
+              ]
+            },
+            {
+              "name": "lissa",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "time", "type": "float", "default": 0 },
+                { "name": "frequ", "type": "float", "default": 10 },
+                { "name": "loops", "type": "float", "default": 3 },
+                { "name": "thick", "type": "float", "default": 0.025 }
+              ]
+            }
           ]
         },
         {
@@ -53,6 +318,73 @@
           "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-softpattern.js\")",
           "examples": [
             "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-softpattern.js\")\n\nblobs(0.13, 0.2, 0.2)\n\t.modulate(blobs(0.21, 0.5, 0.2)\n\t\t.modulate(blobs(0.23, 0.9, 0.2), 1), 1)\n\t.shift()\n\t.out(o0)\n\nrender(o0)"
+          ],
+          "functions": [
+            {
+              "name": "blinking",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "tiles", "type": "float", "default": 5 },
+                { "name": "scale", "type": "float", "default": 5 },
+                { "name": "speed", "type": "float", "default": 0.5 },
+                { "name": "phase", "type": "float", "default": 0.03 }
+              ]
+            },
+            {
+              "name": "blobs",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "speed", "type": "float", "default": 0.1 },
+                { "name": "tresh", "type": "float", "default": 0.2 },
+                { "name": "soft", "type": "float", "default": 0.05 }
+              ]
+            },
+            {
+              "name": "concentric",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "base", "type": "float", "default": 5 },
+                { "name": "octaves", "type": "float", "default": 2 },
+                { "name": "ampscale", "type": "float", "default": 0.5 },
+                { "name": "speed", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "phasenoise",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "base", "type": "float", "default": 0 },
+                { "name": "range", "type": "float", "default": 0.1 },
+                { "name": "scale", "type": "float", "default": 5 },
+                { "name": "speed", "type": "float", "default": 0.5 },
+                { "name": "phase", "type": "float", "default": 0.03 }
+              ]
+            },
+            {
+              "name": "sdfmove",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "speed1", "type": "float", "default": 0.73 },
+                { "name": "speed2", "type": "float", "default": 1 },
+                { "name": "speed3", "type": "float", "default": -0.53 }
+              ]
+            },
+            {
+              "name": "smoothsun",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "threshold", "type": "float", "default": 0.3 },
+                { "name": "border", "type": "float", "default": 0.2 },
+                { "name": "speed", "type": "float", "default": 1 },
+                { "name": "ampscale", "type": "float", "default": 0.5 }
+              ]
+            }
           ]
         },
         {
@@ -66,6 +398,50 @@
           "examples": [
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-screen.js\")\n\nwindow.frame = 0\nrender(o3)\n\nosc(30, 0.1, 2).kaleid(3).out(o2)\nsrc(o3)\n    .pxsort(0.1, () => {return frame++;})\n    .blend(o2, () => {return ((frame % 300) == 0) ? 1 : 0.01;})\n    .contrast(1.01)\n    .out(o3)",
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-cond.js\")\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-screen.js\")\n\ns0.initCam();\nsrc(s0).edge().out(o1)\nsrc(o1).dilate().color(2.5, 2.5, 2.5).out(o2)\nsrc(o2).splitview(s0).out(o3)\nrender(o3)"
+          ],
+          "functions": [
+            { "name": "dither", "kind": "chain", "type": "color", "params": [] },
+            { "name": "dither2", "kind": "chain", "type": "color", "params": [] },
+            { "name": "dither4", "kind": "chain", "type": "color", "params": [] },
+            { "name": "ditherrnd", "kind": "chain", "type": "color", "params": [] },
+            { "name": "ditherrndcolor", "kind": "chain", "type": "color", "params": [] },
+            { "name": "erode", "kind": "chain", "type": "color", "params": [] },
+            { "name": "dilate", "kind": "chain", "type": "color", "params": [] },
+            { "name": "blur", "kind": "chain", "type": "color", "params": [] },
+            { "name": "blurmore", "kind": "chain", "type": "color", "params": [] },
+            { "name": "edge", "kind": "chain", "type": "color", "params": [] },
+            { "name": "sobelx", "kind": "chain", "type": "color", "params": [] },
+            { "name": "sobely", "kind": "chain", "type": "color", "params": [] },
+            { "name": "sharpen", "kind": "chain", "type": "color", "params": [] },
+            { "name": "emboss", "kind": "chain", "type": "color", "params": [] },
+            {
+              "name": "altline",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "width", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "pxsort",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "threshold", "type": "float", "default": 0.2 },
+                { "name": "frame", "type": "int", "default": 0 },
+                { "name": "dirX", "type": "float", "default": 1 },
+                { "name": "dirY", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "pysort",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "threshold", "type": "float", "default": 0.2 },
+                { "name": "frame", "type": "int", "default": 0 },
+                { "name": "dirX", "type": "float", "default": 0 },
+                { "name": "dirY", "type": "float", "default": 1 }
+              ]
+            }
           ]
         },
         {
@@ -78,6 +454,55 @@
           "load": "await loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-cond.js\")",
           "examples": [
             "// licensed with CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/\nawait loadScript(\"https://metagrowing.org/extra-shaders-for-hydra/lib-cond.js\")\n\nnoise().repeat() // default branch\n\t.ifzero(osc(5, .2).repeat().kaleid(), // alternate branch, only when condidition is met\n         () => Math.sin(5.1*time)\n\t\t\t         * Math.cos(7.1*time)) // value for the condition \"if zero\" to be tested\n\t.out(o0)"
+          ],
+          "functions": [
+            {
+              "name": "ifpos",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "value", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "ifeven",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "value", "type": "float", "default": 0 },
+                { "name": "eps", "type": "float", "default": 0.01 }
+              ]
+            },
+            {
+              "name": "ifzero",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "value", "type": "float", "default": 0 },
+                { "name": "eps", "type": "float", "default": 0.1 }
+              ]
+            },
+            {
+              "name": "splitview",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "where", "type": "float", "default": 0.5 }
+              ]
+            },
+            {
+              "name": "splitviewh",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "where", "type": "float", "default": 0.5 }
+              ]
+            }
           ]
         },
         {
@@ -90,6 +515,203 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-arithmetics.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-arithmetics.js\")\n\nosc(10,.1,2)\n\t.mod(gradient().asin().cos())\n\t.step(noise(2).unipolar().div(o0))\n\t.blend(o0,.2)\n\t.out()"
+          ],
+          "functions": [
+            { "name": "abs", "kind": "chain", "type": "color", "params": [] },
+            { "name": "sign", "kind": "chain", "type": "color", "params": [] },
+            { "name": "fract", "kind": "chain", "type": "color", "params": [] },
+            { "name": "sin", "kind": "chain", "type": "color", "params": [] },
+            { "name": "cos", "kind": "chain", "type": "color", "params": [] },
+            { "name": "tan", "kind": "chain", "type": "color", "params": [] },
+            { "name": "asin", "kind": "chain", "type": "color", "params": [] },
+            { "name": "acos", "kind": "chain", "type": "color", "params": [] },
+            { "name": "atan", "kind": "chain", "type": "color", "params": [] },
+            { "name": "exp", "kind": "chain", "type": "color", "params": [] },
+            { "name": "log", "kind": "chain", "type": "color", "params": [] },
+            { "name": "exp2", "kind": "chain", "type": "color", "params": [] },
+            { "name": "log2", "kind": "chain", "type": "color", "params": [] },
+            { "name": "sqrt", "kind": "chain", "type": "color", "params": [] },
+            { "name": "inversesqrt", "kind": "chain", "type": "color", "params": [] },
+            {
+              "name": "mod",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "min",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "max",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "step",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "pow",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "div",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "add",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "sub",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "mult",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "bipolar",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "amp", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "unipolar",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "amp", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "range",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "min", "type": "float", "default": 0 },
+                { "name": "max", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "birange",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "min", "type": "float", "default": 0 },
+                { "name": "max", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "clamp",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "min", "type": "float", "default": 0 },
+                { "name": "max", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "x",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "mult", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "y",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "mult", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "length",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "mult", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "distance",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "px", "type": "float", "default": 0 },
+                { "name": "py", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "xCenter",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "mult", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "yCenter",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "mult", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "lengthCenter",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "mult", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "distanceCenter",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "px", "type": "float", "default": 0 },
+                { "name": "py", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "amp",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "in", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "amplitude",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "in", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "offset",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "in", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "off",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "in", "type": "float", "default": 1 }]
+            }
           ]
         },
         {
@@ -102,6 +724,269 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-blend.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-blend.js\")\n\nosc(30)\n\t.screen(noise(3,1).pm())\n\t.linearBurn(gradient(1).hue(.3))\n\t.out()"
+          ],
+          "functions": [
+            {
+              "name": "add2",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "average",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "colorBurn",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "colorDodge",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "darken",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "difference",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "divide",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "exclusion",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "glow",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "hardLight",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "hardMix",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "lighten",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "linearBurn",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "linearDodge",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "linearLight",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "multiply",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "negation",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "overlay",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "phoenix",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pinLight",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "reflect",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "screen",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "softLight",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "subtract",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "vividLight",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "layer",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "mask",
+              "kind": "chain",
+              "type": "combine",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "luma",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "threshold", "type": "float", "default": 0.5 },
+                { "name": "tolerance", "type": "float", "default": 0.1 }
+              ]
+            },
+            { "name": "clamp", "kind": "chain", "type": "color", "params": [] },
+            { "name": "premultiply", "kind": "chain", "type": "color", "params": [] },
+            { "name": "pm", "kind": "chain", "type": "color", "params": [] },
+            {
+              "name": "negate",
+              "kind": "chain",
+              "type": "combine",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "amount", "type": "float", "default": 1 }
+              ]
+            }
           ]
         },
         {
@@ -114,6 +999,46 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-fractals.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-fractals.js\")\n\n//await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-outputs.js\")\n\n//oS.setLinear()\n\nsrc(o0)\n\t.scale(.75)\n\t.add(noise(2,1),.4)\n\t.invert()\n\t.inversion()\n\t.mirrorX2()\n\t.blend(o0,.3)\n\t.out()"
+          ],
+          "functions": [
+            {
+              "name": "mirrorX",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "pos", "type": "float", "default": 0 },
+                { "name": "coverage", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "mirrorY",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "pos", "type": "float", "default": 0 },
+                { "name": "coverage", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "mirrorX2",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "pos", "type": "float", "default": 0 },
+                { "name": "coverage", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "mirrorY2",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "pos", "type": "float", "default": 0 },
+                { "name": "coverage", "type": "float", "default": 1 }
+              ]
+            },
+            { "name": "mirrorWrap", "kind": "chain", "type": "coord", "params": [] },
+            { "name": "inversion", "kind": "chain", "type": "coord", "params": [] }
           ]
         },
         {
@@ -126,7 +1051,8 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-gif.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-gif.js\")\n\ns0.initGif('https://i.giphy.com/media/kZqbBT64ECtjy/giphy.gif')\n\nsrc(s0).scale(1,.6)\n\t.out()"
-          ]
+          ],
+          "functions": [{ "name": "initGif", "kind": "input" }]
         },
         {
           "id": "hydra-outputs",
@@ -138,6 +1064,17 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-outputs.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-outputs.js\")\n\no0.setNearest()\no1.setLinear()\n\nsrc(o0)\n .layer(osc(30,.2,1).mask(shape(4,.1,0)))\n .scale(1.01).rotate(.01)\n .out(o0)\n\nsrc(o1)\n .layer(osc(30,.2,1).mask(shape(4,.1,0)))\n .scale(1.01).rotate(.01)\n .out(o1)\n\nrender()"
+          ],
+          "functions": [
+            { "name": "setNearest", "kind": "output" },
+            { "name": "setLinear", "kind": "output" },
+            { "name": "setRepeat", "kind": "output" },
+            { "name": "setClamp", "kind": "output" },
+            { "name": "setMirror", "kind": "output" },
+            { "name": "clear", "kind": "output" },
+            { "name": "setBufferCount", "kind": "output" },
+            { "name": "resetBuffers", "kind": "output" },
+            { "name": "setFbos", "kind": "output" }
           ]
         },
         {
@@ -150,6 +1087,14 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-text.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-text.js\")\n\nawait loadScript(\"https://hyper-hydra.glitch.me/hydra-text.js\")\n\nhydraText.font = \"serif\"\nhydraText.lineWidth = \"2%\"\nstr = \" hydra_! \"\nsolid(1,.2)\n\t.blend(src(o0).scale(1.02).colorama(.02))\n\t.layer(text(str))\n\t.diff(strokeText(str).modulateScale(noise(1,1), .4))\n\t.out()"
+          ],
+          "functions": [
+            { "name": "text", "kind": "global" },
+            { "name": "strokeText", "kind": "global" },
+            { "name": "strokeFillText", "kind": "global" },
+            { "name": "fillStrokeText", "kind": "global" },
+            { "name": "createText", "kind": "global" },
+            { "name": "srcRelMask", "kind": "global" }
           ]
         },
         {
@@ -162,6 +1107,67 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-wrap.js\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/gh/geikha/hyper-hydra@latest/hydra-wrap.js\")\n\nhydraWrap.setMirror()\n\nsrc(o0)\n\t.layer(osc().rotate().mask(shape(4,1,0)))\n\t.scale(.5)\n\t.blend(noise(),.2)\n\t.out()"
+          ],
+          "functions": [
+            {
+              "name": "scroll",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "scrollX", "type": "float", "default": 0.5 },
+                { "name": "scrollY", "type": "float", "default": 0.5 },
+                { "name": "speedX", "type": "float", "default": 0 },
+                { "name": "speedY", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "scrollX",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "scrollX", "type": "float", "default": 0.5 },
+                { "name": "speed", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "modulateScrollX",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "scrollX", "type": "float", "default": 0.5 },
+                { "name": "speed", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "scrollY",
+              "kind": "chain",
+              "type": "coord",
+              "params": [
+                { "name": "scrollY", "type": "float", "default": 0.5 },
+                { "name": "speed", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "modulateScrollY",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "scrollY", "type": "float", "default": 0.5 },
+                { "name": "speed", "type": "float", "default": 0 }
+              ]
+            },
+            { "name": "prev", "kind": "source", "type": "src", "params": [] },
+            {
+              "name": "src",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            { "name": "wrap", "kind": "chain", "type": "coord", "params": [] },
+            { "name": "setFbos", "kind": "output" },
+            { "name": "setClamp", "kind": "output" }
           ]
         },
         {
@@ -174,6 +1180,41 @@
           "load": "await loadScript(\"https://hydrated.savamala.top/hydra-gradient.js\")",
           "examples": [
             "await loadScript(\"https://hydrated.savamala.top/hydra-gradient.js\")\n\n// Use gradient2 to create a gradient between two colors:\n// gradient2(r0=1,g0=0,b0=,r1=0,g1=0,b1=1,speed=0)\n\ngradient2(1,0,0,0.8,0,0.8,0.2).out()\n\nrender(o0)"
+          ],
+          "functions": [
+            {
+              "name": "gradient2",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "r0", "type": "float", "default": 1 },
+                { "name": "g0", "type": "float", "default": 0 },
+                { "name": "b0", "type": "float", "default": 0 },
+                { "name": "r1", "type": "float", "default": 0 },
+                { "name": "g1", "type": "float", "default": 0 },
+                { "name": "b1", "type": "float", "default": 1 },
+                { "name": "speed", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "gradient3",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "r0", "type": "float", "default": 1 },
+                { "name": "g0", "type": "float", "default": 0 },
+                { "name": "b0", "type": "float", "default": 0 },
+                { "name": "r1", "type": "float", "default": 0 },
+                { "name": "g1", "type": "float", "default": 0 },
+                { "name": "b1", "type": "float", "default": 1 },
+                { "name": "r2", "type": "float", "default": 0 },
+                { "name": "g2", "type": "float", "default": 1 },
+                { "name": "b2", "type": "float", "default": 0 },
+                { "name": "speed", "type": "float", "default": 0 }
+              ]
+            },
+            { "name": "gradient2_", "kind": "global" },
+            { "name": "gradient3_", "kind": "global" }
           ]
         },
         {
@@ -199,6 +1240,11 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/npm/hydra-midi@latest/dist/index.js\")",
           "examples": [
             "// You can either use `@latest` or load a specific version with, for example, `@0.4.0`.\nawait loadScript(\n  'https://cdn.jsdelivr.net/npm/hydra-midi@latest/dist/index.js'\n)\n\n// Use midi messages from all channels of all inputs.\nawait midi.start({ channel: '*', input: '*' })\n// Show a small midi monitor (similar to hydra's `a.show()`).\nmidi.show()\n\n// Use any note to control the red amount of hydra's `solid()` function.\nsolid(note('*'), 0, 1).out()\n\n// Or, if you are using a midi controller and not a keyboard:\n// Use a control change value to control the red amount.\n// solid(cc(74), 0, 1).out()"
+          ],
+          "functions": [
+            { "name": "note", "kind": "global" },
+            { "name": "cc", "kind": "global" },
+            { "name": "aft", "kind": "global" }
           ]
         },
         {
@@ -249,6 +1295,13 @@
           "load": "await loadScript(\"https://cdn.jsdelivr.net/npm/hydra-superdirt@latest\")",
           "examples": [
             "await loadScript(\"https://cdn.jsdelivr.net/npm/hydra-superdirt@latest/index.js\")\n\nrmsConnect()\n\nsolid(() => rms(0)).out()"
+          ],
+          "functions": [
+            { "name": "rmsConnect", "kind": "global" },
+            { "name": "rmsDisconnect", "kind": "global" },
+            { "name": "rms", "kind": "global" },
+            { "name": "rmsOn", "kind": "global" },
+            { "name": "rmsReset", "kind": "global" }
           ]
         },
         {
@@ -262,6 +1315,478 @@
           "examples": [
             "await loadScript(\"https://cdn.statically.io/gh/ymaltsman/Hydra-FCS/3449358/HydraFCS.js\")\n\niCardioid(1, .2) //implicit curves are source texture,\n\t.pNephroid( //parametric curves take implicit curves as input and modulate existing textures\n  \t\t\tiDFolium(2, .2, 3),\n  .2)\n\t.pSpiral(\n  \t\tiAstroid()\n  )\n\t.color( //implicit curves generate black/white textures, but you can map to any other color\n  \t[.7, .2],\n    [.3, 1, .5],\n  \t[.2, 1, 1, .2])\n.out()",
             "await loadScript(\"https://cdn.statically.io/gh/ymaltsman/Hydra-FCS/3449358/HydraFCS.js\")\n\n//this is the complicated example, to see simpler examples check out the docs\npTorus(1, //parametric surfaces (e.g pTorus, pSphere, pSteiner) are source textures\n       [.02, 2, .2], //in Hydra, arrays cycle between values\n       [.3, 1, .1, .1]) //having multiple arrays of different lengths gives us polyrhythmic visuals\n\n  .pCircle( //parametric curves take textures as input (in particular implicit curves) and modulate the existing texture\n      iSpiral(2) //implicit curves are source textures\n\n\t)\n\t.ipSphere( //inverse parametric surfaces also modulate textures, but are meant to take parametric surfaces as input\n  \t\tpMobiusStrip(\n          [.1, 2, .3, 1],\n          [.1, .5]\n        ) //for parametric surfaces and implicit curves, 1st parameter is frequency, others are params of the underlying equation\n  \t\t.hpTorus( //hyperparametric surfaces also take parametric surfaces as input and modulate existing textures\n      \t\tpSteiner(.1, .1),\n      \t\t.5\n    \t)\n  \t)\n\t.iCube() //implicit surfaces map from RGB to greyscale\n\n    .out()"
+          ],
+          "functions": [
+            {
+              "name": "iCardioid",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iBicorn",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a_exp", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iAstroid",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "wrap", "type": "float", "default": 1 },
+                { "name": "amp", "type": "float", "default": "1.0" }
+              ]
+            },
+            {
+              "name": "iCircle",
+              "kind": "source",
+              "type": "src",
+              "params": [{ "name": "freq", "type": "float", "default": "1" }]
+            },
+            {
+              "name": "iCassOval",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "mult", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "c", "type": "float", "default": "1.0" }
+              ]
+            },
+            {
+              "name": "iSextic",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq1", "type": "float", "default": 1 },
+                { "name": "freq2", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iCochleoid",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq1", "type": "float", "default": 1 },
+                { "name": "freq2", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iCissoid",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "wrap", "type": "float", "default": 10 }
+              ]
+            },
+            {
+              "name": "iSluzeConchoid",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 3 },
+                { "name": "k", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iDevil",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "wrap", "type": "float", "default": 4 },
+                { "name": "k", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 3 }
+              ]
+            },
+            {
+              "name": "iDFolium",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 3 }
+              ]
+            },
+            {
+              "name": "iSpiral",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 3 },
+                { "name": "b", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iFermatSpiral",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iFreethNephroid",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq1", "type": "float", "default": 1 },
+                { "name": "freq2", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 2 }
+              ]
+            },
+            {
+              "name": "iInvoluteCircle",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "wrap", "type": "float", "default": 10 }
+              ]
+            },
+            {
+              "name": "pAstroid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": "1.0" }
+              ]
+            },
+            {
+              "name": "pSpiral",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [{ "name": "texture", "type": "texture" }]
+            },
+            {
+              "name": "pCardioid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "p", "type": "float", "default": 2 }
+              ]
+            },
+            {
+              "name": "pConchoid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pEpicycloid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pDescartesFolium",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pHypocycloid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 2 }
+              ]
+            },
+            {
+              "name": "pHypotrochoid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 2 },
+                { "name": "d", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pInvoluteCircle",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pCircle",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pLissajous",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 5 },
+                { "name": "n", "type": "float", "default": 1 },
+                { "name": "b", "type": "float", "default": 1 },
+                { "name": "phase", "type": "float", "default": 0 }
+              ]
+            },
+            {
+              "name": "pNephroid",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pPlateau",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "m", "type": "float", "default": 2 },
+                { "name": "n", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pTalbot",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pSphere",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pMobiusStrip",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pCylinder",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pKleinBottle",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "aa", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pCrossCap",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "aa", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pSteiner",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "aa", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "pTorus",
+              "kind": "source",
+              "type": "src",
+              "params": [
+                { "name": "freq", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 1 },
+                { "name": "c", "type": "float", "default": 0.5 }
+              ]
+            },
+            { "name": "iSphere", "kind": "chain", "type": "color", "params": [] },
+            { "name": "iCube", "kind": "chain", "type": "color", "params": [] },
+            {
+              "name": "iTorus",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "c", "type": "float", "default": 0.5 },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iPlane",
+              "kind": "chain",
+              "type": "color",
+              "params": [
+                { "name": "nx", "type": "float", "default": 1 },
+                { "name": "ny", "type": "float", "default": 1 },
+                { "name": "nz", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "iSteiner",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "a", "type": "float", "default": 1 }]
+            },
+            {
+              "name": "iWineGlass",
+              "kind": "chain",
+              "type": "color",
+              "params": [{ "name": "k", "type": "float", "default": 3.2 }]
+            },
+            { "name": "iGenus2", "kind": "chain", "type": "color", "params": [] },
+            {
+              "name": "ipSphere",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "ipTorus",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "ipMobiusStrip",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "ipCylinder",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "ipKleinBottle",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "ipCrossCap",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "hpSphere",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "a", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "hpTorus",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "c", "type": "float", "default": 1 },
+                { "name": "a", "type": "float", "default": 0.5 }
+              ]
+            },
+            {
+              "name": "hpCone",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "c", "type": "float", "default": 1 }
+              ]
+            },
+            {
+              "name": "hpConeOblique",
+              "kind": "chain",
+              "type": "combineCoord",
+              "params": [
+                { "name": "texture", "type": "texture" },
+                { "name": "c", "type": "float", "default": 1 },
+                { "name": "vx", "type": "float", "default": 1 },
+                { "name": "vy", "type": "float", "default": 1 },
+                { "name": "vz", "type": "float", "default": 1 }
+              ]
+            }
           ]
         },
         {
