@@ -4,12 +4,27 @@
     "broken": true
   },
   "hydra-superdirt": {
-    "text": "Needs SuperDirt and its WebSocket OSC bridge on port 8080. Run the sketch twice: its functions arrive late."
+    "text": "Needs SuperDirt and its WebSocket OSC bridge on port 8080. Run the sketch twice: its functions arrive late.",
+    "functions": ["rmsConnect", "rmsDisconnect", "rms", "rmsOn", "rmsReset"]
   },
   "hydra-midi": {
-    "text": "Uses MIDI, which the preview doesn't have: try it in a sketch."
+    "text": "Uses MIDI, which the preview doesn't have: try it in a sketch.",
+    "functions": ["note", "cc", "aft"]
   },
   "p5-js": {
     "text": "Built in: HYDRACTRL has p5 already, there is nothing to load."
+  },
+  "hydra-text": {
+    "functions": [
+      "text",
+      "strokeText",
+      "strokeFillText",
+      "fillStrokeText",
+      "createText",
+      "srcRelMask"
+    ]
+  },
+  "hydrated-gradient": {
+    "functions": ["gradient2_", "gradient3_"]
   }
 }

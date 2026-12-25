@@ -16,6 +16,10 @@
  * are offered and hinted too, from both tabs (`sketchFunctions.js`): the
  * editor tells it the other tab's code through `otherTab`.
  *
+ * So are the functions of hydra's community extensions, once the code in
+ * either tab loads one: the snapshot of the extensions list says what each
+ * adds (`../docs/extensionFunctions.js`), so nothing has to run first.
+ *
  * In `loadScript(` it offers hydra's community extensions by name
  * (`src/data/hydra-extensions.json`, the list the docs panel shows) and
  * writes the address of the one picked.
@@ -40,6 +44,12 @@ import { EditorView, keymap, showTooltip } from "@codemirror/view";
 import extensionNotes from "../data/hydra-extensions-notes.json" assert { type: "json" };
 import extensions from "../data/hydra-extensions.json" assert { type: "json" };
 import hydraData from "../data/hydra-functions.json" assert { type: "json" };
+import {
+  addedFunctions,
+  argsOf,
+  entryWithFunction,
+  paramLabel,
+} from "../docs/extensionFunctions.js";
 import { combineScopes, scanCode } from "./sketchFunctions.js";
 
 // --- what there is to offer ------------------------------------------------
@@ -236,15 +246,30 @@ const ioOption = (name, boost = 0) => ({
  */
 export const otherTab = Facet.define({ combine: (values) => values[0] ?? null });
 
-const EMPTY_SCOPE = { helpers: new Map(), registered: new Map() };
+const EMPTY_SCOPE = {
+  helpers: new Map(),
+  registered: new Map(),
+  added: addedFunctions(extensions, []),
+};
 const isChain = (node, read) => receiverKind(read, node) === "chain";
 
 // One reading per version of the open tab's syntax tree, and of the other
 // tab's code, so moving the cursor costs nothing
 const openScans = new WeakMap();
 let otherScan = { code: null, scan: null };
+// What the extensions add that the code loaded last time it was asked
+let lastAdded = { key: "", added: EMPTY_SCOPE.added };
 
-/** The helpers and registered functions the open tab can call. */
+function withExtensions(scope) {
+  const key = scope.scripts.join("\n");
+  if (key !== lastAdded.key) lastAdded = { key, added: addedFunctions(extensions, scope.scripts) };
+  return { ...scope, added: lastAdded.added };
+}
+
+/**
+ * The functions the open tab can call besides hydra's: the sketch's helpers,
+ * the ones it registers, and `added`, by the extensions it loads.
+ */
 export function sketchScope(state) {
   const tree = syntaxTree(state);
   let open = openScans.get(tree);
@@ -253,17 +278,25 @@ export function sketchScope(state) {
     openScans.set(tree, open);
   }
   const other = state.facet(otherTab)?.();
-  if (!other?.code) return combineScopes(open, null);
+  if (!other?.code) return withExtensions(combineScopes(open, null));
   if (otherScan.code !== other.code) {
     otherScan = { code: other.code, scan: scanCode(other.code, { isTexture: isChain }) };
   }
-  return combineScopes(open, otherScan.scan, other.tab);
+  return withExtensions(combineScopes(open, otherScan.scan, other.tab));
 }
 
 /** Functions registered with setFunction that go on a chain (not sources). */
 function registeredMethods(scope) {
   return [...scope.registered.values()].filter((r) => r.type !== "src").map((r) => r.name);
 }
+
+/** What a chain takes that hydra doesn't have itself, by name: the sketch's, or an extension's. */
+function chainMethod(scope, name) {
+  const registered = scope.registered.get(name);
+  return registered && registered.type !== "src" ? registered : scope.added.chain.get(name);
+}
+
+const unique = (names) => [...new Set(names)];
 
 // --- where the cursor is ---------------------------------------------------
 
@@ -297,7 +330,10 @@ export function receiverKind(read, node, scope = EMPTY_SCOPE) {
         const name = read(callee);
         const helper = scope.helpers.get(name);
         if (helper) return helper.returnsTexture ? "chain" : "other";
-        const source = SOURCES.includes(name) || scope.registered.get(name)?.type === "src";
+        const source =
+          SOURCES.includes(name) ||
+          scope.registered.get(name)?.type === "src" ||
+          scope.added.start.get(name)?.kind === "source";
         return source ? "chain" : "other";
       }
       if (callee?.name === "MemberExpression") {
@@ -307,8 +343,7 @@ export function receiverKind(read, node, scope = EMPTY_SCOPE) {
         if (before === "array" && ARRAY_METHODS.includes(name)) return "array";
         if (name === "out") return null;
         if (before === "chain" || before === "other") {
-          const method = scope.registered.get(name);
-          const chains = CHAIN_METHODS.includes(name) || (method && method.type !== "src");
+          const chains = CHAIN_METHODS.includes(name) || chainMethod(scope, name);
           return chains ? "chain" : "other";
         }
         return null;
@@ -350,19 +385,24 @@ function enclosingCall(state, node, pos, scope = EMPTY_SCOPE) {
   return null;
 }
 
+const chainNames = (scope) =>
+  unique([...CHAIN_METHODS, ...registeredMethods(scope), ...scope.added.chain.keys()]);
+
 /** The names that go after a dot on a receiver of this kind. */
 function membersFor(kind, scope = EMPTY_SCOPE) {
   switch (kind) {
     case "chain":
-      return [...CHAIN_METHODS, ...registeredMethods(scope)];
+      return chainNames(scope);
     case "array":
       return ARRAY_METHODS;
     case "audio":
       return AUDIO_MEMBERS;
     case "input":
-      return SOURCE_INITS;
+      return unique([...SOURCE_INITS, ...scope.added.input.keys()]);
+    case "output":
+      return [...scope.added.output.keys()];
     case "other":
-      return [...CHAIN_METHODS, ...registeredMethods(scope), ...P5_MEMBERS];
+      return [...chainNames(scope), ...P5_MEMBERS];
     default:
       return [];
   }
@@ -420,8 +460,8 @@ export function completionPlace(state, pos, scope = sketchScope(state)) {
     if ((call.name === "out" && call.receiver) || (call.name === "render" && !call.receiver)) {
       return { kind: "output", from, word: !!word };
     }
-    const registered = scope.registered.get(call.name);
-    const combines = registered?.type === "combine" || registered?.type === "combineCoord";
+    const type = chainMethod(scope, call.name)?.type;
+    const combines = type === "combine" || type === "combineCoord";
     const takesTexture =
       (call.name === "src" && !call.receiver) ||
       (call.receiver && (TAKES_TEXTURE.has(call.name) || combines) && call.name !== "src");
@@ -452,6 +492,59 @@ function sketchOption(fn, section, type = "function") {
   };
 }
 
+/** What an extension adds after a receiver of this kind, by name. */
+function addedMembers(scope, receiver) {
+  if (receiver === "input" || receiver === "output") return scope.added[receiver];
+  return receiver === "chain" || receiver === "other" ? scope.added.chain : null;
+}
+
+/** Whose function it is, and what hydra says of the one it takes the place of. */
+function addedInfo(fn) {
+  const { entry, also } = fn;
+  const lines = [`From ${entry.name}${entry.author ? `, by ${entry.author}` : ""}.`];
+  if (also.length) lines.push(`${also.join(" and ")} has one too: the one loaded last is used.`);
+  if (hydraData.functions[fn.name]) {
+    lines.push(`In place of hydra's own: ${hydraData.functions[fn.name].description}`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Where the extensions' sections go among hydra's categories when `word` has
+ * been typed. The list shows sections whole, so an extension under all of
+ * hydra's would have its `colreflect` below every loose match for "col"
+ * (`scroll`). One with a name that starts with the word comes right after the
+ * last category that has one too; the others, and all of them before anything
+ * is typed, come after hydra's.
+ */
+function addedRanks(word, hydraNames, added) {
+  const typed = word.toLowerCase();
+  const starts = (name) => name.toLowerCase().startsWith(typed);
+  const matching = hydraNames
+    .filter(starts)
+    .map((name) => CATEGORY_RANK.get(CATEGORY_OF.get(name)));
+  const after = Math.max(-1, ...matching.filter((rank) => rank !== undefined));
+  const ranks = new Map();
+  for (const { name, entry, rank } of added) {
+    if (typed && starts(name)) ranks.set(entry, after + 0.5 + rank / 1000);
+    else if (!ranks.has(entry)) ranks.set(entry, 20 + rank);
+  }
+  return ranks;
+}
+
+/** A function of an extension the code loads. */
+function addedOption(fn, ranks, type = "function") {
+  return {
+    label: fn.name,
+    type,
+    detail: `(${argsOf(fn)})`,
+    info: addedInfo(fn),
+    section: { name: fn.entry.name, rank: ranks.get(fn.entry) },
+    boost: hydraData.functions[fn.name] ? (POPULAR[fn.name] ?? 0) : 0,
+    apply: applyCall(fn.name),
+  };
+}
+
 async function ownNames(context, scope) {
   const result = await localCompletionSource(context);
   const locals = (result?.options ?? [])
@@ -469,11 +562,18 @@ export async function hydraCompletionSource(context) {
   const scope = sketchScope(context.state);
   const place = completionPlace(context.state, context.pos, scope);
   if (!place) return null;
+  const typed = context.state.sliceDoc(place.from, context.pos);
 
   if (place.kind === "member") {
     if (place.receiver === "js") return scopeCompletionSource(globalThis)(context);
     const names = membersFor(place.receiver, scope);
     if (!names.length) return null;
+    const members = addedMembers(scope, place.receiver) ?? new Map();
+    const ranks = addedRanks(
+      typed,
+      names.filter((name) => !members.has(name)),
+      [...members.values()],
+    );
     const options = names.map((name) => {
       if (P5_MEMBERS.includes(name)) {
         return { label: name, type: "property", info: P5_INFO, section: { name: "p5", rank: 99 } };
@@ -482,9 +582,11 @@ export async function hydraCompletionSource(context) {
       if (registered && !hydraData.functions[name]) {
         return sketchOption(registered, REGISTERED_SECTION, "method");
       }
+      const added = registered ? null : members.get(name);
+      if (added) return addedOption(added, ranks, "method");
       return hydraOption(name, { type: place.receiver === "chain" ? "method" : "function" });
     });
-    return { from: place.from, options, validFor: WORD };
+    return { from: place.from, options, validFor: members.size ? undefined : WORD };
   }
 
   if (place.kind === "easing") {
@@ -512,12 +614,24 @@ export async function hydraCompletionSource(context) {
     return { from: place.from, options: OUTPUTS.map((o) => ioOption(o)), validFor: WORD };
   }
 
-  const options = [...SOURCES, ...SETTINGS].map((name) => hydraOption(name));
+  // An extension's function in place of hydra's of the same name, and neither
+  // where the sketch has one of its own
+  const own = (name) => scope.helpers.has(name) || scope.registered.has(name);
+  const added = [...scope.added.start.values()].filter((fn) => !own(fn.name));
+  const replaced = new Set(added.map((fn) => fn.name));
+  const hydraNames = [...SOURCES, ...SETTINGS].filter((name) => !replaced.has(name));
+  const ranks = addedRanks(typed, hydraNames, added);
+  const options = hydraNames.map((name) => hydraOption(name));
+  options.push(...added.map((fn) => addedOption(fn, ranks)));
+  const sources = new Set([
+    ...SOURCES,
+    ...added.filter((fn) => fn.kind === "source").map((fn) => fn.name),
+  ]);
   const io = [...OUTPUTS, ...INPUTS, "a"].map((name) => ioOption(name));
   if (place.kind === "texture") {
     // A texture comes first: a source, an output, an input
     for (const option of [...options, ...io]) {
-      const wanted = SOURCES.includes(option.label) || /^[os][0-3]$/.test(option.label);
+      const wanted = sources.has(option.label) || /^[os][0-3]$/.test(option.label);
       option.boost = (option.boost ?? 0) + (wanted ? 5 : -5);
     }
   }
@@ -544,7 +658,8 @@ export async function hydraCompletionSource(context) {
       javascript,
       ...(await ownNames(context, scope)),
     ],
-    validFor: WORD,
+    // Where the extensions' sections go depends on the word: ask again as it grows
+    validFor: added.length ? undefined : WORD,
   };
 }
 
@@ -685,10 +800,28 @@ const nativeParams = (name) =>
     description: p.description,
   }));
 
+/** An extension's function for the hint: its parameters, and whose it is. */
+function addedCall(fn) {
+  // Where it replaces hydra's own, hydra's words for the same parameter hold
+  const described = new Map(nativeParams(fn.name).map((p) => [p.name, p.description]));
+  return {
+    name: fn.name,
+    params: (fn.params ?? []).map((param) => ({
+      name: param.name,
+      label: paramLabel(param),
+      description: described.get(param.name),
+    })),
+    summary: fn.also.length
+      ? `${fn.entry.name}, loaded last. ${fn.also.join(" and ")} has one too.`
+      : `From ${fn.entry.name}.`,
+  };
+}
+
 /**
  * What the call `call` (from `enclosingCall`) is, when it is one the hint
  * knows: `{ name, params: [{ name, label, description?, rest? }], summary? }`.
- * A helper of the sketch's own wins over a hydra function of the same name.
+ * A helper of the sketch's own wins over a hydra function of the same name,
+ * and so does an extension's function once the code loads it.
  */
 function knownCall(call, scope) {
   if (call.receiver === null) {
@@ -696,6 +829,8 @@ function knownCall(call, scope) {
     if (helper) return helper;
     const registered = scope.registered.get(call.name);
     if (registered?.type === "src") return registered;
+    const added = scope.added.start.get(call.name);
+    if (added) return addedCall(added);
     if ([...SOURCES, ...SETTINGS].includes(call.name)) {
       return { name: call.name, params: nativeParams(call.name) };
     }
@@ -706,6 +841,8 @@ function knownCall(call, scope) {
     const registered = scope.registered.get(call.name);
     if (registered && registered.type !== "src") return registered;
   }
+  const added = addedMembers(scope, call.receiver)?.get(call.name);
+  if (added) return addedCall(added);
   return { name: call.name, params: nativeParams(call.name) };
 }
 
@@ -736,6 +873,35 @@ export function signatureAt(state, pos, scope = sketchScope(state)) {
     node = call.args.parent?.parent; // look further out
   }
   return null;
+}
+
+/**
+ * What the docs should open on for the word at `pos`: `{ word, extension }`,
+ * where `extension` is the id of the entry the word is a function of, or
+ * null for hydra's own and names nobody knows. An extension the code loads
+ * comes first, then hydra, then any extension that has such a function, when
+ * the word is called and the sketch doesn't make it itself. Null without a
+ * word there.
+ */
+export function helpAt(state, pos) {
+  const at = state.wordAt(pos) ?? (pos > 0 ? state.wordAt(pos - 1) : null);
+  if (!at) return null;
+  const word = state.sliceDoc(at.from, at.to);
+  const scope = sketchScope(state);
+  if (scope.helpers.has(word) || scope.registered.has(word)) return { word, extension: null };
+
+  const node = syntaxTree(state).resolveInner(at.from, 1);
+  const member = node.name === "PropertyName" && node.parent?.name === "MemberExpression";
+  const place = member
+    ? addedMembers(scope, receiverKind(reader(state), node.parent.firstChild, scope))
+    : node.name === "VariableName" && scope.added.start;
+  const loaded = place ? place.get(word) : null;
+  if (loaded) return { word, extension: loaded.entry.id };
+
+  if (Object.hasOwn(hydraData.functions, word)) return { word, extension: null };
+  const called = /^\s*\(/.test(state.sliceDoc(at.to, at.to + 20));
+  const entry = called && (member || node.name === "VariableName");
+  return { word, extension: (entry && entryWithFunction(extensions, word)?.id) || null };
 }
 
 const dismissHint = StateEffect.define();
